@@ -6,12 +6,14 @@ import { mapStyles } from "./mapStyles";
 
 // Type definitions
 interface LocationCoords {
-  latitude: number;
-  longitude: number;
+  latitude?: number;
+  longitude?: number;
 }
 
 interface Location {
-  coords: LocationCoords;
+  coords?: LocationCoords;
+  latitude?: number;
+  longitude?: number;
 }
 
 interface Crop {
@@ -321,7 +323,7 @@ const InteractiveMap = React.forwardRef((
   if (!markerPosition) {
     console.log('InteractiveMap: No marker position, using default location');
     // Use default location (Delhi, India) if no position is available
-    const defaultPosition = { latitude: 28.6139, longitude: 77.2090 };
+    
     return (
       <View style={mapStyles.mapLoading}>
         <Text style={mapStyles.mapLoadingText}>Loading Map...</Text>

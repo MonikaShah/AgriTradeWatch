@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  InteractionManager,
+ 
   BackHandler,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
 });
 
 const DigitalThela: React.FC = () => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const { t } = useTranslation();
   const { userRole, currentLocation } = useGlobal();
 
@@ -256,14 +256,18 @@ const DigitalThela: React.FC = () => {
 
         // Extract unique commodities from the data
         const uniqueCommodities = Array.from(
-          new Set(response.data.map((entry: DTEntry) => entry.sale_commodity))
+          new Set<string>(
+            response.data.map((entry: DTEntry) => entry.sale_commodity)
+          )
         ).sort();
 
         setCommodities(uniqueCommodities);
 
         // Set the first commodity as default if not already set
-        if (uniqueCommodities.length > 0 && !selectedCommodity) {
-          setSelectedCommodity(uniqueCommodities[0]);
+        const firstCommodity = uniqueCommodities[0];
+
+        if (firstCommodity && !selectedCommodity) {
+          setSelectedCommodity(firstCommodity);
         }
       } else {
         setError(response.error || "Failed to fetch entries");

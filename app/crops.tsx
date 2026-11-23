@@ -7,7 +7,7 @@ import {
   Alert,
   TouchableOpacity,
   Linking,
-  BackHandler,
+ 
   Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -62,6 +62,12 @@ interface PhotoState {
   base64: string;
   fileName?: string;
   type?: string;
+}
+interface CropOption {
+  value: string;
+  label: string;
+  icon?: string;
+  labelKey?: string;
 }
 
 // Represents the exact data structure sent to the API
@@ -122,7 +128,7 @@ const CropsScreen = () => {
   );
 
   const { currentLocation, setIsLoading, isLogged, userRole } = useGlobal();
-  const { commodities: cropItems, loading: commoditiesLoading } = useCommodities();
+  const { commodities: cropItems } = useCommodities();
 
   // Debug: Log the userRole to check its value
   useEffect(() => {
@@ -162,7 +168,7 @@ useEffect(() => {
   }, [userRole]);
 
   
-  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+  // const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [photo, setPhoto] = useState<PhotoState | null>(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
@@ -176,14 +182,11 @@ useEffect(() => {
   const cameraRef = React.useRef<CameraView>(null);
 
   useEffect(() => {
-    (async () => {
-      const cameraStatus = await Camera.requestCameraPermissionsAsync();
-      const mediaStatus = await MediaLibrary.requestPermissionsAsync();
-      setHasPermission(
-        cameraStatus.status === "granted" && mediaStatus.status === "granted"
-      );
-    })();
-  }, []);
+  (async () => {
+    await Camera.requestCameraPermissionsAsync();
+    await MediaLibrary.requestPermissionsAsync();
+  })();
+}, []);
 
   // Refresh screen state when coming into focus
   useFocusEffect(
@@ -224,41 +227,41 @@ useEffect(() => {
   }, [form.name]);
 
   const handlePickImage = useCallback(async () => {
-  try {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert(
-        t.common.required,
-        "Please grant media library access in your device settings."
-      );
-      return;
-    }
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert(
+          t.common.required,
+          "Please grant media library access in your device settings."
+        );
+        return;
+      }
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsEditing: true,
-      quality: 0.8,
-      aspect: [1, 1],
-    });
-
-    if (!result.canceled && result.assets[0]) {
-      const asset = result.assets[0];
-      const fileName =
-        asset.fileName || generateImageFileName(form.name || "unknown");
-      const mimeType = asset.mimeType || getMimeType(asset.uri);
-
-      setPhoto({
-        uri: asset.uri,
-        base64: asset.base64 ?? "",
-        fileName,
-        type: mimeType,
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        quality: 0.8,
+        aspect: [1, 1],
       });
+
+      if (!result.canceled && result.assets[0]) {
+        const asset = result.assets[0];
+        const fileName =
+          asset.fileName || generateImageFileName(form.name || "unknown");
+        const mimeType = asset.mimeType || getMimeType(asset.uri);
+
+        setPhoto({
+          uri: asset.uri,
+          base64: asset.base64 ?? "",
+          fileName,
+          type: mimeType,
+        });
+      }
+    } catch (error) {
+      console.error("Error picking image:", error);
+      Alert.alert(t.common.error || "Error", "Failed to pick image");
     }
-  } catch (error) {
-    console.error("Error picking image:", error);
-    Alert.alert(t.common.error || "Error", "Failed to pick image");
-  }
-}, [form.name, t]);
+  }, [form.name, t]);
 
   const handleCropSubmit = useCallback(async () => {
     if (!isLogged) {
@@ -322,7 +325,7 @@ useEffect(() => {
         price: price,
         latitude: currentLocation.latitude,
         longitude: currentLocation.longitude,
-        date: new Date().toISOString().split("T")[0], // Format: YYYY-MM-DD
+        date: new Date().toISOString().slice(0, 10),  
         unit: form.unit,
         reportingAs: form.reportingAs,
       };
@@ -332,7 +335,7 @@ useEffect(() => {
       console.log("DEBUG FORM STATE:", form);
 
       // Get the crop icon for the selected commodity
-      const selectedCrop = cropItems.find(item => item.value === form.name);
+      const selectedCrop = cropItems.find((item: CropOption) => item.value === form.name);
 
       // Show beautified success modal
       setSuccessData({
@@ -473,7 +476,7 @@ useEffect(() => {
                         color="#666"
                         style={{ backgroundColor: "#fff" }}
                       />
-                      {cropItems.map((item) => (
+                      {cropItems.map((item: CropOption) => (
                         <Picker.Item
                           key={item.value}
                           label={`${item.icon} ${item.labelKey && t.crops[item.labelKey as keyof typeof t.crops] ? t.crops[item.labelKey as keyof typeof t.crops] : item.label}`}
@@ -603,7 +606,23 @@ useEffect(() => {
                           accessible={true}
                           accessibilityLabel="Selected crop image preview"
                         />
-                        ...
+                        <TouchableOpacity
+                          style={styles.removeImageButton}
+                          onPress={() => setPhoto(null)}
+                          accessible={true}
+                          accessibilityLabel="Remove selected image"
+                        >
+                          <Ionicons
+                            name="close-circle"
+                            size={24}
+                            color="#ff6b6b"
+                          />
+                        </TouchableOpacity>
+                        <View style={styles.imageInfo}>
+                          <Text style={styles.imageInfoText}>
+                            {t.crops.photoAttached.replace('{{fileName}}', photo.fileName || "Image selected")}
+                          </Text>
+                        </View>
                       </View>
                     )}
                   </View>

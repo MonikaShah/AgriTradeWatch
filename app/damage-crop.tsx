@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   Platform,
   BackHandler,
-  Linking,
+ 
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TextInput } from "react-native-paper";
@@ -28,7 +28,8 @@ import { DamageCropFormData } from "@/types/api";
 
 const DamageCrop: React.FC = () => {
   const navigation = useNavigation();
-  const { mainUser, setIsLoading, currentLocation, isLogged, userRole } = useGlobal();
+  // const { mainUser, setIsLoading, currentLocation, isLogged, userRole } = useGlobal();
+  const { setIsLoading, currentLocation, isLogged, userRole } = useGlobal();
   const { t } = useTranslation();
   const { isLandscape, width } = useOrientation() as any;
   const styles = useMemo(
@@ -42,8 +43,8 @@ const DamageCrop: React.FC = () => {
     damage: "",
     unit: "ACRES",
     place_damage: "on_field",
-    damage_date: new Date().toISOString().split("T")[0],
-    report_date: new Date().toISOString().split("T")[0],
+    damage_date: new Date().toISOString().slice(0, 10),
+    report_date: new Date().toISOString().slice(0, 10),
     remarks: "",
   });
 
@@ -151,8 +152,9 @@ const DamageCrop: React.FC = () => {
   };
 
   // Handle date change
+  // Handle date change
   const handleDateChange = (
-    event: any,
+    _event: any,
     selectedDate: Date | undefined,
     field: "damage_date"
   ) => {
@@ -161,7 +163,7 @@ const DamageCrop: React.FC = () => {
     }
 
     if (selectedDate) {
-      const dateStr = selectedDate.toISOString().split("T")[0];
+      const dateStr = selectedDate.toISOString().slice(0, 10);
       updateField(field, dateStr);
     }
   };
@@ -234,7 +236,7 @@ const DamageCrop: React.FC = () => {
         unit: formData.unit,
         place_damage: formData.place_damage,
         damage_date: formData.damage_date,
-        report_date: new Date().toISOString().split("T")[0], // Always use today's date
+        report_date: new Date().toISOString().slice(0, 10),
         remarks: formData.remarks,
         latitude: currentLocation.latitude,
         longitude: currentLocation.longitude,
@@ -263,8 +265,8 @@ const DamageCrop: React.FC = () => {
           damage: "",
           unit: "ACRES",
           place_damage: "on_field",
-          damage_date: new Date().toISOString().split("T")[0],
-          report_date: new Date().toISOString().split("T")[0],
+          damage_date: new Date().toISOString().slice(0, 10),
+          report_date: new Date().toISOString().slice(0, 10),
           remarks: "",
         });
         setPhoto(null);

@@ -3,6 +3,13 @@ import { Modal, View, Text, TouchableOpacity, ScrollView, ActivityIndicator } fr
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useCommodities } from "@/hooks/useCommodities";
 
+interface CropOption {
+  value: string;
+  label: string;
+  icon?: string;
+  labelKey?: string;
+} 
+
 interface CropSelectionModalProps {
   visible: boolean;
   selectedCrop: string;
@@ -36,7 +43,7 @@ const CropSelectionModal = ({ visible, selectedCrop, onSelect, onClose }: CropSe
             </View>
           ) : (
             <ScrollView style={modalStyles.content}>
-              {commodities.map((crop) => (
+              {commodities.map((crop: CropOption) => (
                 <TouchableOpacity
                   key={crop.value}
                   style={[

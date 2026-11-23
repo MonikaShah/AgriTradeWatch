@@ -23,10 +23,7 @@ import CropSelectionModal from "@/components/map/CropSelectionModal";
 import OfflineIndicator from "@/components/OfflineIndicator";
 
 // Utils and constants
-import {
-  processChartData,
-  calculateConsumerStats,
-} from "@/utils/chartDataProcessor";
+import { processChartData } from "@/utils/chartDataProcessor";
 import { MAP_CONFIG } from "@/constants/mapConfig";
 import { performanceMonitor } from "@/utils/performance";
 import { useOrientation } from "@/utils/orientationUtils";
@@ -595,7 +592,7 @@ const useMapState = () => {
 // Custom hook for price calculations with improved logic
 const usePriceCalculations = (allCrops: any[], selectedCrop: string) => {
   const calculatePriceData = useCallback((
-    dateRange: DateRangeType,
+    _dateRange: DateRangeType,
     startDate: Date | null = null,
     endDate: Date | null = null
   ): PriceData => {
@@ -674,8 +671,27 @@ const usePriceCalculations = (allCrops: any[], selectedCrop: string) => {
   return { calculatePriceData };
 };
 
+interface MapCrop {
+  id?: string | number;
+  name?: string;
+  commodity?: string;
+  pricePerUnit?: number;
+  location?: {
+    coords?: {
+      latitude?: number;
+      longitude?: number;
+    };
+    latitude?: number;
+    longitude?: number;
+    timestamp?: any;
+    [key: string]: any;
+  };
+  createdAt?: any;
+  [key: string]: any;
+}
+
 const MapScreen = () => {
-  const { currentLocation, isLogged, mainUser } = useGlobal();
+  const { currentLocation} = useGlobal();
   const { t } = useTranslation();
   const [state, updateState] = useMapState();
 
@@ -697,7 +713,15 @@ const MapScreen = () => {
     loading: dataLoading,
     error: dataError,
     refetch,
-  } = useMapData();
+  } = useMapData() as {
+    allConsumerCrops: MapCrop[];
+    allFarmerCrops: MapCrop[];
+    allCrops: MapCrop[];
+    loading: boolean;
+    error: Error | null;
+    authError: boolean;
+    refetch: () => Promise<void>;
+  };
 
   // Auto-reload data when screen comes into focus
   useFocusEffect(
@@ -988,14 +1012,14 @@ const MapScreen = () => {
     return filterByDateRange(farmersInRadius, state.customStartDate, state.customEndDate, 'FARMERS');
   }, [farmersInRadius, state.customStartDate, state.customEndDate, filterByDateRange]);
 
-  const consumerStats = useMemo(() => {
-    try {
-      return calculateConsumerStats(consumersInRadiusAndDate, state.priceUnit, state.selectedCrop);
-    } catch (error) {
-      console.error('Error calculating consumer stats:', error);
-      return { averagePrice: 0, totalConsumers: 0, priceRange: { min: 0, max: 0 } };
-    }
-  }, [consumersInRadiusAndDate, state.priceUnit, state.selectedCrop]);
+  // const consumerStats = useMemo(() => {
+  //   try {
+  //     return calculateConsumerStats(consumersInRadiusAndDate, state.priceUnit, state.selectedCrop);
+  //   } catch (error) {
+  //     console.error('Error calculating consumer stats:', error);
+  //     return { averagePrice: 0, totalConsumers: 0, priceRange: { min: 0, max: 0 } };
+  //   }
+  // }, [consumersInRadiusAndDate, state.priceUnit, state.selectedCrop]);
 
   // Count only items with valid prices (> 0) for display
   const itemsWithValidPrices = useMemo(() => {
@@ -1142,11 +1166,13 @@ const MapScreen = () => {
   }, [state.customStartDate, state.customEndDate, state.selectedCrop, state.radius, state.markerPosition, filteredCrops, dataLoading, calculatePriceData, updateState]);
 
   const handleMarkerMove = useCallback((newPosition: MarkerPosition) => {
-    if (newPosition.latitude && newPosition.longitude &&
-      !isNaN(newPosition.latitude) && !isNaN(newPosition.longitude)) {
-      updateState({ markerPosition: newPosition });
-    }
-  }, [updateState]);
+  if (
+    Number.isFinite(newPosition.latitude) &&
+    Number.isFinite(newPosition.longitude)
+  ) {
+    updateState({ markerPosition: newPosition });
+  }
+}, [updateState]);
 
   const handleCropSelect = useCallback((crop: string) => {
     updateState({ selectedCrop: crop, showCropModal: false });
@@ -1168,7 +1194,7 @@ const MapScreen = () => {
     updateState({ markerPosition: location });
   }, [updateState]);
 
-  const handleDatePickerChange = useCallback((event: any, selectedDate?: Date) => {
+  const handleDatePickerChange = useCallback((_event: any, selectedDate?: Date) => {
     updateState({ showNativeDatePicker: false });
 
     if (selectedDate) {
@@ -1181,13 +1207,8 @@ const MapScreen = () => {
   }, [state.datePickerMode, updateState]);
 
   const handleRetry = useCallback(() => {
-    updateState({ priceLoading: true });
-    setTimeout(() => {
-      // In a real app, you might trigger a refetch of your data hook instead.
-      // window.location.reload?.(); // For web
-      updateState({ priceLoading: false }); // Simulating a retry
-    }, 1000);
-  }, [updateState]);
+    refetch();
+  }, [refetch]);
 
   // Debug logging to understand what's happening
   console.log('Map Debug Info:', {
@@ -1230,7 +1251,7 @@ const MapScreen = () => {
             {t.map.errorLoadingData}
           </Text>
           <Text style={[mapStyles.mapLoadingText, { fontSize: 14, textAlign: 'center', marginBottom: 24 }]}>
-            {dataError || t.map.unableToLoadMapData}
+            {dataError?.message || t.map.unableToLoadMapData}
           </Text>
           <TouchableOpacity
             style={{
@@ -1262,7 +1283,8 @@ const MapScreen = () => {
             onMapTypeChange={handleMapTypeChange}
           />
           <View style={mapStyles.autoRefreshContainer}>
-            {/* <TouchableOpacity
+                   
+            <TouchableOpacity
               style={[
                 mapStyles.autoRefreshButton,
                 state.autoRefresh && mapStyles.autoRefreshButtonActive
@@ -1281,13 +1303,15 @@ const MapScreen = () => {
                 Auto Refresh
               </Text>
             </TouchableOpacity>
+
             <TouchableOpacity
               style={mapStyles.favoriteButton}
               onPress={handleSaveFavoriteLocation}
             >
               <Ionicons name="heart-outline" size={20} color="#49A760" />
-            </TouchableOpacity> */}
+            </TouchableOpacity>
           </View>
+         
         </View>
         <ScrollView
           style={mapStyles.contentScroll}

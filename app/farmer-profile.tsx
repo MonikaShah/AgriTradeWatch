@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import { useRoute, RouteProp } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLanguage } from "@/context/language-provider";
 
@@ -258,7 +258,21 @@ const styles = StyleSheet.create({
 });
 
 const FarmerProfile: React.FC = () => {
-  const navigation = useNavigation();
+  
+type AvatarColors = [string, string];
+const getAvatarColor = (username: string): AvatarColors => {
+  const colors: AvatarColors[] = [
+    ["#9C27B0", "#7B1FA2"],
+    ["#2196F3", "#1976D2"],
+    ["#4CAF50", "#388E3C"],
+    ["#FF9800", "#F57C00"],
+    ["#F44336", "#D32F2F"],
+  ];
+
+  const index = username.charCodeAt(0) % colors.length;
+
+  return colors[index] ?? ["#9C27B0", "#7B1FA2"];
+};
   const route = useRoute<FarmerProfileRouteProp>();
   const { username } = route.params;
   const { t } = useLanguage();
@@ -310,17 +324,7 @@ const FarmerProfile: React.FC = () => {
     }
   };
 
-  const getAvatarColor = (username: string): string[] => {
-    const colors = [
-      ["#9C27B0", "#7B1FA2"],
-      ["#2196F3", "#1976D2"],
-      ["#4CAF50", "#388E3C"],
-      ["#FF9800", "#F57C00"],
-      ["#F44336", "#D32F2F"],
-    ];
-    const index = username.charCodeAt(0) % colors.length;
-    return colors[index];
-  };
+  
 
   const formatDate = (dateString: string): string => {
     try {

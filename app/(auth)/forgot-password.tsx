@@ -2,7 +2,7 @@ import { useState, useCallback } from "react";
 import {
   View,
   Text,
-  TextInput,
+  
   TouchableOpacity,
   Image,
   ScrollView,
@@ -12,7 +12,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
-import Ionicons from "@expo/vector-icons/Ionicons";
 
 // Local imports
 import { loginStyles as styles } from "@/components/auth/LoginStyle";

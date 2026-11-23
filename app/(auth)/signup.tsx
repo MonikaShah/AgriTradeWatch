@@ -21,7 +21,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { signUpStyles as styles } from "@/components/auth/SignUpStyles";
 import { useGlobal } from "@/context/global-provider";
 import { useTranslation } from "@/hooks/useTranslation";
-import authService, { RegistrationData } from "@/services/auth-service";
+import authService from "@/services/auth-service";
+import type { RegistrationData } from "@/services/auth-service";
 import * as Location from "expo-location";
 import { APIError } from "@/services/api";
 import { FormInput, SelectionButton, SelectionModal } from "@/components/auth/FormComponents";
@@ -76,27 +77,33 @@ const SignUp = () => {
   // --- Effects ---
 
   // Check if location is available from global context
-  useEffect(() => {
-    if (currentLocation?.latitude && currentLocation?.longitude) {
-      // Location is already available from global context
-      console.log('Signup: Using existing location from global context:', currentLocation);
+  // Check if location is available from global context
+useEffect(() => {
+  if (
+    Number.isFinite(currentLocation?.latitude) &&
+    Number.isFinite(currentLocation?.longitude)
+  ) {
+    console.log(
+      'Signup: Using existing location from global context:',
+      currentLocation
+    );
+    setIsRequestingLocation(false);
+
+    return undefined;
+  }
+
+  console.log('Signup: Waiting for location from global context...');
+  setIsRequestingLocation(true);
+
+  const timer = setTimeout(() => {
+    if (!Number.isFinite(currentLocation?.latitude)) {
+      console.log('Signup: No location available after waiting');
       setIsRequestingLocation(false);
-    } else {
-      // Show that we're waiting for location from global context
-      console.log('Signup: Waiting for location from global context...');
-      setIsRequestingLocation(true);
-
-      // If no location after a reasonable wait time, stop showing loading
-      const timer = setTimeout(() => {
-        if (!currentLocation?.latitude) {
-          console.log('Signup: No location available after waiting');
-          setIsRequestingLocation(false);
-        }
-      }, 3000); // Wait 3 seconds for global location to be available
-
-      return () => clearTimeout(timer);
     }
-  }, [currentLocation]);
+  }, 3000);
+
+  return () => clearTimeout(timer);
+}, [currentLocation]);
 
   // --- Handlers ---
 
@@ -126,7 +133,17 @@ const SignUp = () => {
     }
 
     // Check if location is available
-    if (!currentLocation?.latitude || !currentLocation?.longitude) {
+    if (!Number.isFinite(currentLocation?.latitude) ||   !Number.isFinite(currentLocation?.longitude)) {
+      Alert.alert(
+        t.auth.locationRequired,
+        t.auth.locationRequiredMessage,
+        [{ text: t.common.ok }]
+      );
+      return;
+    }
+    const location = currentLocation;
+
+    if (!location) {
       Alert.alert(
         t.auth.locationRequired,
         t.auth.locationRequiredMessage,
@@ -148,8 +165,8 @@ const SignUp = () => {
         job,
         email: email,
         mobile: phoneNumber || '',
-        latitude: currentLocation.latitude,
-        longitude: currentLocation.longitude,
+        latitude: location.latitude,
+        longitude: location.longitude,
       };
 
       // API Call
@@ -266,14 +283,14 @@ const SignUp = () => {
                 <Text style={styles.locationLabel}>{t.auth.locationRequired}</Text>
               </View>
 
-              {isRequestingLocation && !currentLocation?.latitude ? (
+              {isRequestingLocation && !( Number.isFinite(currentLocation?.latitude) && Number.isFinite(currentLocation?.longitude)) ? (
                 <View style={styles.locationStatus}>
                   <Ionicons name="time" size={16} color="#49A760" />
                   <Text style={styles.locationText}>
                     {t.auth.waitingForLocation}
                   </Text>
                 </View>
-              ) : currentLocation?.latitude && currentLocation?.longitude ? (
+              ) : Number.isFinite(currentLocation?.latitude) && Number.isFinite(currentLocation?.longitude) ? (
                 <>
                   <View style={styles.locationStatus}>
                     <Ionicons name="checkmark-circle" size={16} color="#49A760" />
@@ -282,7 +299,9 @@ const SignUp = () => {
                     </Text>
                   </View>
                   <Text style={styles.locationCoords}>
-                    {currentLocation.latitude.toFixed(4)}, {currentLocation.longitude.toFixed(4)}
+                    {currentLocation?.latitude?.toFixed(4) ?? 'N/A'}, {
+                      currentLocation?.longitude?.toFixed(4) ?? 'N/A'
+                    }
                   </Text>
                 </>
               ) : (

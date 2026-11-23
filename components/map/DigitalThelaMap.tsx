@@ -1,6 +1,6 @@
-import React, { forwardRef, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { WebView } from "react-native-webview";
-import { StyleSheet, View, Platform } from "react-native";
+import { StyleSheet, View} from "react-native";
 
 export interface DTEntry {
   id: number;
@@ -13,7 +13,7 @@ export interface DTEntry {
   quantity_for_sale: number;
   cost: number;
   unit: string;
-  photo_or_video: string;
+  photo_or_video?: string;
 }
 
 interface UserLocation {
@@ -197,9 +197,10 @@ const getCommodityEmoji = (commodity: string): string => {
   const normalized = commodity.toLowerCase().replace(/\s+/g, '');
   return COMMODITY_EMOJIS[normalized] || "🛒";
 };
+void getCommodityEmoji;
 
-const DigitalThelaMap = forwardRef<WebView, DigitalThelaMapProps>(
-  ({ entries, selectedCommodity, onEntrySelect, onUsernamePress, userLocation }, ref) => {
+  const DigitalThelaMap = ({entries, selectedCommodity, onEntrySelect, onUsernamePress,  userLocation,}: DigitalThelaMapProps) => {
+ 
     const webViewRef = useRef<WebView>(null);
     const [mapReady, setMapReady] = useState(false);
 
@@ -589,7 +590,7 @@ const DigitalThelaMap = forwardRef<WebView, DigitalThelaMapProps>(
       </View>
     );
   }
-);
+
 
 const styles = StyleSheet.create({
   container: {

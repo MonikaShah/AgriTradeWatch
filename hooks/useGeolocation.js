@@ -19,7 +19,7 @@ export const useGeolocation = () => {
 
   // Filter crops within radius
   const filterCropsInRadius = useCallback(
-    (crops, markerPosition, radius, selectedCrop) => {
+    (crops =[], markerPosition, radius, selectedCrop) => {
       if (!markerPosition || !crops.length) return [];
 
       return crops.filter((crop) => {

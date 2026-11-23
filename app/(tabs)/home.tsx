@@ -1,9 +1,4 @@
-import React, {
-  useEffect,
-  useState,
-  useMemo,
-  useCallback,
-} from "react";
+import React, { useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -20,7 +15,7 @@ import { useNavigation } from "@react-navigation/native";
 import OfflineIndicator from "@/components/OfflineIndicator";
 import { useOrientation } from "@/utils/orientationUtils";
 import { createHomeStyles } from "@/utils/responsiveStyles";
-import NetInfo from "@react-native-community/netinfo";
+// import NetInfo from "@react-native-community/netinfo";
 import { useTranslation } from "@/hooks/useTranslation";
 
 // ---------- Types ----------
@@ -93,32 +88,18 @@ const getFeatures = (t: any): Feature[] => [
   },
 ];
 
-// ---------- Hooks ----------
 
-const useNetworkStatus = (): boolean => {
-  const [isConnected, setIsConnected] = useState(true);
-
-  useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener((state) => {
-      setIsConnected(state.isConnected ?? false);
-    });
-
-    return () => unsubscribe();
-  }, []);
-
-  return isConnected;
-};
 
 // ---------- Component ----------
 
 const Home: React.FC = React.memo(() => {
   // Context
-  const { mainUser, userRole } = useGlobal();
+  const { mainUser} = useGlobal();
   const { t } = useTranslation();
   const navigation = useNavigation();
 
   // Hooks
-  const isConnected = useNetworkStatus();
+  // const isConnected = useNetworkStatus();
   const { isLandscape, width } = useOrientation() as unknown as {
     isLandscape: boolean;
     width: number;
@@ -154,7 +135,8 @@ const Home: React.FC = React.memo(() => {
         };
 
         const screenName = routeMap[route] || route;
-        navigation.navigate(screenName as any, params);
+        // navigation.navigate(screenName as any, params);
+        (navigation as any).navigate(screenName, params);
       } catch (error) {
         console.error("Navigation error:", error);
         Alert.alert(t.common.error, "Unable to navigate. Please try again.");
@@ -177,7 +159,7 @@ const Home: React.FC = React.memo(() => {
 
       if (feature.isLocked) {
         Alert.alert(
-          t.home.featureRestricted || "Feature Restricted",
+          "Feature Restricted",
           feature.lockedMessage || "This feature is not available for your account type.",
           [{ text: t.common.ok }]
         );
@@ -356,33 +338,38 @@ const Home: React.FC = React.memo(() => {
             </View>
           </View>
 
-          {/* Quick Actions */}
-          {/* <View style={styles.quickActionsSection}>
+         {/* Quick Actions */}
+          <View style={styles.quickActionsSection}>
             <Text style={styles.sectionTitle} testID="quick-actions-title">
-              {t.home.quickActions}
+              {t.home.quickActions ?? "Quick Actions"}
             </Text>
+
             <View style={styles.quickActionsContainer}>
-              {quickActions.map((action, index) => (
+              {quickActions.map((action) => (
                 <TouchableOpacity
-                  key={index}
+                  key={action.testID}
                   style={styles.quickActionCard}
                   onPress={action.action}
                   testID={action.testID}
                   accessibilityLabel={action.title}
                   accessibilityRole="button"
+                  activeOpacity={0.75}
                 >
                   <View style={styles.quickActionIcon}>
                     <Ionicons name={action.icon} size={24} color="#49A760" />
                   </View>
-                  <Text style={styles.quickActionText}>{action.title}</Text>
+
+                  <Text style={styles.quickActionText}>
+                    {action.title}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
-          </View> */}
+          </View>
 
           {/* Contact footer */}
           <View style={styles.homeFooter}>
-            <Text style={styles.homeFooterText}>
+            <Text style={styles.homeFooterText}>  
               {t.home.contactUs ?? "Contact us: "}
             </Text>
             <TouchableOpacity

@@ -5,17 +5,16 @@ import {
   Text,
   View,
   RefreshControl,
-  TouchableOpacity,
-  Alert,
+  
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { LineChart } from 'react-native-gifted-charts';
+
 import Svg, { Circle, Line, Text as SvgText, G } from 'react-native-svg';
 import { Picker } from '@react-native-picker/picker';
 import { fetchCropPrices } from '@/components/crud';
-import { useGlobal } from '@/context/global-provider';
+
 import { useOrientation } from '@/utils/orientationUtils';
 import { createStatsStyles } from '@/utils/responsiveStyles';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -95,10 +94,9 @@ const GRADIENT_COLORS = {
 
 const Stats: React.FC = () => {
   // Global context
-  const { setIsLoading } = useGlobal();
+  
   const { t } = useTranslation();
-  const { commodities: cropOptions, loading: commoditiesLoading } = useCommodities();
-
+  const { commodities: cropOptions } = useCommodities();
   // State management
   const [state, setState] = useState<MarketAnalyticsState>({
     consumerCrops: [],
@@ -193,8 +191,6 @@ const Stats: React.FC = () => {
     cropsArray,
     cropName,
     type,
-    showAnalytics,
-    onToggleAnalytics,
     screenData,
     isLandscape,
     t,
@@ -347,6 +343,12 @@ const Stats: React.FC = () => {
 
       // Today's prices
       const todaysPrices = getTodaysPrices(data);
+
+      // Retain these calculations for future analytics UI
+      void medianValue;
+      void averageValue;
+      void priceVolatility;
+      void todaysPrices;
 
       // Chart configuration
       const chartWidth = Math.max(
