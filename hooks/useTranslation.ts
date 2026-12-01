@@ -75,7 +75,7 @@ export type TranslationPath = (t: TranslationKeys) => string;
 
 export const getTranslationKey = (path: TranslationPath): string => {
   const proxy = new Proxy({} as any, {
-    get: (target, prop) => {
+    get: (_target, prop) => {
       return prop;
     },
   });

@@ -347,10 +347,12 @@ export const en = {
     requiredFields: "* Required fields",
     locationDetected: "📍 Location: Detected",
     locationRequired: "Required for submission",
+    selectUnit: "Select Unit",
 
     // Coming Soon
     featureComingSoon: "Feature Coming Soon!",
     workingHardMessage: "We're working hard to bring you...",
+    
 
     // Validation
     fillAllFields: "Please fill in all crop fields.",
@@ -359,6 +361,7 @@ export const en = {
     validQuantity: "Please enter a valid quantity.",
 
     // Success
+    cropDataSubmitted: "Crop data submitted successfully!",
     submissionSuccess: "Crop data submitted successfully! ID: {{id}}...",
     submissionError: "Submission Error",
 
@@ -440,6 +443,9 @@ export const en = {
     photoAttached: "📎 {{fileName}}",
     submitDamageReport: "Submit Damage Report",
     requiredFields: "* Required fields",
+    photoRequired: "Please add a photo of the damage.",
+    onlyFarmerCanReport: "Only farmers can report crop damage.",
+    locationRequiredMessage: "Please enable location access to submit the damage report.",
 
     // Validation
     fillAllFields: "Please fill in all required fields.",
@@ -489,7 +495,17 @@ export const en = {
     photoAttached: "📎 {{fileName}}",
     submitProduce: "Submit",
     requiredFields: "* Required fields",
-
+    addProduce: "Add Produce",
+    microphonePermissionRequired: "Microphone permission is required to record audio.",
+    description: "Description",
+    enterDescription: "Enter a description of your produce",
+    voiceDescription: "Voice Description",
+    voiceDescriptionHelp: "Record a voice description of your produce",
+    startRecording: "Start Recording",
+    stopRecording: "Stop Recording",
+    recording: "Recording...",
+    voiceRecorded: "Voice recording completed",
+    duration: "Duration",
     // Validation
     fillAllFields: "Please fill in all required fields.",
     validQuantity: "Please enter a valid quantity.",
@@ -515,6 +531,7 @@ export const en = {
     levelOfProduce: "Level of Produce:",
     listed: "Listed:",
     per: "per",
+    description: "Description",
   },
 
   // Network & Connectivity

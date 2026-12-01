@@ -103,9 +103,10 @@ class ProfileService {
             console.log("🔍 Raw Profile Data from API:", JSON.stringify(profileData, null, 2));
 
             const displayEmail = this.getDisplayEmail(profileData as ProfileData & Record<string, unknown>);
+            const { password: _password, ...safeProfileData } = profileData;
             const enhancedProfile: EnhancedProfileData = {
-                ...profileData,
-                password: undefined, // Remove password from the response
+                ...safeProfileData,
+                // password: undefined, // Remove password from the response
                 email: displayEmail,
                 displayName: this.getDisplayName(profileData),
                 role: this.getUserRole(profileData),
@@ -164,9 +165,10 @@ class ProfileService {
             // Enhance the updated profile data
             const profileData = response.data;
             const displayEmail = this.getDisplayEmail(profileData as ProfileData & Record<string, unknown>);
+            const { password: _password, ...safeProfileData } = profileData;
             const enhancedProfile: EnhancedProfileData = {
-                ...profileData,
-                password: undefined,
+                ...safeProfileData,
+                // password: undefined,
                 email: displayEmail,
                 displayName: this.getDisplayName(profileData),
                 role: this.getUserRole(profileData),

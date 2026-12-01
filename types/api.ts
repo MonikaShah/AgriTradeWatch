@@ -122,7 +122,11 @@ export interface ProducePayload {
   produce_expense: number;
   profit_expectation: number;
   description?: string;
-  photo_or_video?: File | Blob;
+  photo_or_video?: File | Blob | {
+    uri: string;
+    name: string;
+    type: string;
+  };
   description_voice?: File | Blob;
   latitude?: number;
   longitude?: number;

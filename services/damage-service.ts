@@ -69,11 +69,23 @@ export class DamageService {
       // Add photo if provided
       if (damageData.photo) {
         console.log('📸 Adding photo to damage report');
-        formData.append('photo', {
-          uri: damageData.photo.uri,
-          type: 'image/jpeg',
-          name: 'damage_photo.jpg',
-        } as any);
+
+        const photo = damageData.photo;
+
+        if (typeof photo === 'object' && 'uri' in photo) {
+          // React Native photo
+          formData.append(
+            'photo',
+            {
+              uri: photo.uri,
+              type: photo.type,
+              name: photo.name,
+            } as any
+          );
+        } else {
+          // Web File or Blob
+          formData.append('photo', photo);
+        }
       }
 
       const config: any = {
@@ -107,8 +119,7 @@ export class DamageService {
 
         // Helper to parse cookie string
         const getCookie = (name: string, cookies: string[]) => {
-          if (!cookies) return null;
-          for (let cookie of cookies) {
+          for (const cookie of cookies) {
             if (cookie.includes(name)) {
               const match = cookie.match(new RegExp(name + '=([^;]+)'));
               return match ? match[1] : null;
@@ -118,15 +129,21 @@ export class DamageService {
         };
 
         // Axios in RN might return headers as an object with lowercase keys
-        const setCookie = csrfResponse.headers['set-cookie'];
-        let csrfToken = null;
+        const setCookieHeader: unknown = (
+          csrfResponse.headers as unknown as Record<string, unknown>
+        )['set-cookie'];
 
-        if (Array.isArray(setCookie)) {
-          csrfToken = getCookie('csrftoken', setCookie);
-        } else if (typeof setCookie === 'string') {
-          // Sometimes it's a single string
-          const match = setCookie.match(/csrftoken=([^;]+)/);
-          if (match) csrfToken = match[1];
+        let csrfToken: string | null = null;
+
+        if (Array.isArray(setCookieHeader)) {
+          const cookies = setCookieHeader.filter(
+            (cookie): cookie is string => typeof cookie === 'string'
+          );
+
+          csrfToken = getCookie('csrftoken', cookies) ?? null;
+        } else if (typeof setCookieHeader === 'string') {
+          const match = setCookieHeader.match(/csrftoken=([^;]+)/);
+          csrfToken = match?.[1] ?? null;
         }
 
         if (csrfToken) {
@@ -178,9 +195,9 @@ export class DamageService {
         } else {
           // Try to extract field-specific errors
           const fieldErrors = Object.entries(data)
-            .filter(([key, value]) => Array.isArray(value) || typeof value === 'string')
-            .map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : value}`)
-            .join('; ');
+          .filter(([, value]) => Array.isArray(value) || typeof value === 'string')
+          .map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : value}`)
+          .join('; ');
           if (fieldErrors) {
             errorMessage = fieldErrors;
           }

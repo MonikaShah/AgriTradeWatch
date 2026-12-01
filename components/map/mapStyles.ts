@@ -3,7 +3,15 @@ import { MAP_CONFIG } from "@/constants/mapConfig";
 
 
 // Function to create responsive map styles
-export const createMapStyles = (isLandscape: boolean, screenWidth: number) => StyleSheet.create({
+export const createMapStyles = (isLandscape: boolean, screenWidth: number) => {
+  // Keep parameters available for future responsive layout adjustments.
+  void isLandscape;
+  void screenWidth;
+
+  return StyleSheet.create({
+  
+  
+
   container: {
     flex: 1,
     backgroundColor: "#eafbe7",
@@ -1060,6 +1068,7 @@ export const createMapStyles = (isLandscape: boolean, screenWidth: number) => St
     marginHorizontal: 8,
   },
 });
+};
 
 // Default export for backward compatibility
 export const mapStyles = createMapStyles(false, Dimensions.get("window").width);

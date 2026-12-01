@@ -364,10 +364,12 @@ export const mr: TranslationKeys = {
     requiredFields: "* आवश्यक फील्ड",
     locationDetected: "📍 स्थान: ओळखले",
     locationRequired: "सबमिशनसाठी आवश्यक",
+    selectUnit: "एकक निवडा",
 
     // Coming Soon
     featureComingSoon: "वैशिष्ट्य लवकरच येत आहे!",
     workingHardMessage: "आम्ही तुमच्यासाठी मेहनत घेत आहोत...",
+    
 
     // Validation
     fillAllFields: "कृपया सर्व पिक फील्ड भरा.",
@@ -376,6 +378,7 @@ export const mr: TranslationKeys = {
     validQuantity: "कृपया वैध मात्रा भरा.",
 
     // Success
+    cropDataSubmitted: "पिक डेटा यशस्वीरित्या सबमिट झाला!",
     submissionSuccess: "पिक डेटा यशस्वीरित्या सबमिट झाला! आयडी: {{id}}...",
     submissionError: "सबमिशन त्रुटी",
 
@@ -445,6 +448,9 @@ export const mr: TranslationKeys = {
     photoAttached: "📎 {{fileName}}",
     submitDamageReport: "नुकसान अहवाल सबमिट करा",
     requiredFields: "* आवश्यक फील्ड",
+    photoRequired: "कृपया पिक नुकसानीचा फोटो जोडा.",
+    onlyFarmerCanReport: "फक्त शेतकरीच पिक नुकसानीची नोंद करू शकतात.",
+    locationRequiredMessage: "नुकसान अहवाल सबमिट करण्यासाठी कृपया लोकेशनची परवानगी द्या.",
 
     // Validation
     fillAllFields: "कृपया सर्व आवश्यक फील्ड भरा.",
@@ -494,6 +500,17 @@ export const mr: TranslationKeys = {
     photoAttached: "📎 {{fileName}}",
     submitProduce: "सबमिट करा",
     requiredFields: "* आवश्यक फील्ड",
+    addProduce: "शेतमाल जोडा",
+    microphonePermissionRequired: "ऑडिओ रेकॉर्ड करण्यासाठी मायक्रोफोनची परवानगी आवश्यक आहे.",
+    description: "वर्णन",
+    enterDescription: "तुमच्या शेतमालाचे वर्णन लिहा",
+    voiceDescription: "आवाजातील वर्णन",
+    voiceDescriptionHelp: "तुमच्या शेतमालाचे आवाजातील वर्णन रेकॉर्ड करा",
+    startRecording: "रेकॉर्डिंग सुरू करा",
+    stopRecording: "रेकॉर्डिंग थांबवा",
+    recording: "रेकॉर्डिंग सुरू आहे...",
+    voiceRecorded: "आवाजाचे रेकॉर्डिंग पूर्ण झाले",
+    duration: "कालावधी",
 
     // Validation
     fillAllFields: "कृपया सर्व आवश्यक फील्ड भरा.",
@@ -520,6 +537,7 @@ export const mr: TranslationKeys = {
     levelOfProduce: "उपजाची पातळी:",
     listed: "सूचीबद्ध:",
     per: "प्रति",
+    description: "वर्णन",
   },
 
   // Network & Connectivity

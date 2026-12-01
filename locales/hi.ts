@@ -362,18 +362,22 @@ export const hi: TranslationKeys = {
     requiredFields: "* आवश्यक फ़ील्ड",
     locationDetected: "📍 स्थान: पता लगाया गया",
     locationRequired: "सबमिशन के लिए आवश्यक",
+    selectUnit: "इकाई चुनें",
 
     // Coming Soon
     featureComingSoon: "सुविधा जल्द आ रही है!",
     workingHardMessage: "हम आपके लिए कड़ी मेहनत कर रहे हैं...",
 
     // Validation
+   
     fillAllFields: "कृपया सभी फसल फ़ील्ड भरें।",
     locationRequiredMessage: "कृपया स्थान सेवाएं सक्षम करें...",
     validPrice: "कृपया प्रति इकाई एक मान्य मूल्य दर्ज करें।",
     validQuantity: "कृपया एक मान्य मात्रा दर्ज करें।",
 
     // Success
+
+    cropDataSubmitted: "फसल डेटा सफलतापूर्वक जमा किया गया!",
     submissionSuccess: "फसल डेटा सफलतापूर्वक जमा किया गया! आईडी: {{id}}...",
     submissionError: "सबमिशन त्रुटि",
 
@@ -443,6 +447,9 @@ export const hi: TranslationKeys = {
     photoAttached: "📎 {{fileName}}",
     submitDamageReport: "क्षति रिपोर्ट जमा करें",
     requiredFields: "* आवश्यक फ़ील्ड",
+    photoRequired: "कृपया फसल क्षति का फोटो जोड़ें।",
+    onlyFarmerCanReport: "केवल किसान ही फसल क्षति की रिपोर्ट कर सकते हैं।",
+    locationRequiredMessage: "क्षति रिपोर्ट जमा करने के लिए कृपया लोकेशन की अनुमति दें।",
 
     // Validation
     fillAllFields: "कृपया सभी आवश्यक फ़ील्ड भरें।",
@@ -492,6 +499,17 @@ export const hi: TranslationKeys = {
     photoAttached: "📎 {{fileName}}",
     submitProduce: "जमा करें",
     requiredFields: "* आवश्यक फ़ील्ड",
+    addProduce: "उपज जोड़ें",
+    microphonePermissionRequired: "ऑडियो रिकॉर्ड करने के लिए माइक्रोफ़ोन की अनुमति आवश्यक है।",
+    description: "विवरण",
+    enterDescription: "अपने उत्पाद का विवरण दर्ज करें",
+    voiceDescription: "आवाज़ में विवरण",
+    voiceDescriptionHelp: "अपने उत्पाद का आवाज़ में विवरण रिकॉर्ड करें",
+    startRecording: "रिकॉर्डिंग शुरू करें",
+    stopRecording: "रिकॉर्डिंग बंद करें",
+    recording: "रिकॉर्डिंग जारी है...",
+    voiceRecorded: "आवाज़ की रिकॉर्डिंग पूरी हुई",
+    duration: "अवधि",
 
     // Validation
     fillAllFields: "कृपया सभी आवश्यक फ़ील्ड भरें।",
@@ -518,6 +536,7 @@ export const hi: TranslationKeys = {
     levelOfProduce: "उपज का स्तर:",
     listed: "सूचीबद्ध:",
     per: "प्रति",
+    description: "विवरण",
   },
 
   // Network & Connectivity

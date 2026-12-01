@@ -4,6 +4,13 @@ import { mapStyles } from "./mapStyles";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useCommodities } from "@/hooks/useCommodities";
 
+interface CommodityOption {
+  value: string;
+  label: string;
+  icon?: string;
+  labelKey?: string;
+}
+
 interface MapLegendProps {
   selectedCrop: string;
   radius: number;
@@ -11,7 +18,9 @@ interface MapLegendProps {
 
 const MapLegend = ({ selectedCrop, radius }: MapLegendProps) => {
   const { t } = useTranslation();
-  const { commodities } = useCommodities();
+  const { commodities } = useCommodities() as {
+  commodities: CommodityOption[];
+};
   const selectedCropData = commodities.find((c) => c.value === selectedCrop);
 
   const legendItems = [

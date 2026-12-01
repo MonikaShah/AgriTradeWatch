@@ -6,6 +6,12 @@ import { MAP_CONFIG } from "@/constants/mapConfig";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useCommodities } from "@/hooks/useCommodities";
 
+interface CommodityOption {
+  value: string;
+  label: string;
+  icon?: string;
+  labelKey?: string;
+}
 interface PriceChartProps {
   chartData: { value: number; label: string; count: number; allPrices?: number[] }[];
   selectedCrop: string;
@@ -24,7 +30,9 @@ const PriceChart = ({
   isConsumerChart = false,
 }: PriceChartProps) => {
   const { t } = useTranslation();
-  const { commodities } = useCommodities();
+  const { commodities } = useCommodities() as {
+  commodities: CommodityOption[];
+};
 
   // Validate and sanitize chart data
   const validChartData = React.useMemo(() => {
@@ -101,12 +109,12 @@ const PriceChart = ({
 
 
 
-  const getGradientColors = () => {
+  const getGradientColors = (): [string, string, string] => {
     if (isConsumerChart) {
       return ["#FF6B6B", "#FF8E8E", "#FFB3B3"];
     }
-    return ["#4ECDC4", "#45B7B8", "#26D0CE"];
-  };
+  return ["#4ECDC4", "#45B7B8", "#26D0CE"];
+};
 
   return (
     <View style={modernStyles.container}>

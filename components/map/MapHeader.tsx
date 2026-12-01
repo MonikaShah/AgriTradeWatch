@@ -6,6 +6,13 @@ import { mapStyles } from "./mapStyles";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useCommodities } from "@/hooks/useCommodities";
 
+interface CommodityOption {
+  value: string;
+  label: string;
+  icon?: string;
+  labelKey?: string;
+}
+
 interface MapHeaderProps {
   selectedCrop: string;
   selectedMapType: string;
@@ -20,8 +27,9 @@ const MapHeader = ({
   onMapTypeChange,
 }: MapHeaderProps) => {
   const { t } = useTranslation();
-  const { commodities } = useCommodities();
-
+  const { commodities } = useCommodities() as {
+    commodities: CommodityOption[];
+  };
   const getMapTypeLabel = (value: string) => {
     if (value === "default") return t.map.satelliteMap;
     if (value === "street") return t.map.streetMap;

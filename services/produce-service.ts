@@ -1,5 +1,5 @@
 import axios from 'axios';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+// import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getStoredToken } from './api-pro';
 import { ProducePayload, APIResponse } from '@/types/api';
 
@@ -74,49 +74,48 @@ export class ProduceService {
       }
 
       // Fetch CSRF token first
-      let csrfToken = null;
+      let csrfToken: string | null = null;
+
       try {
-        // Fetch CSRF token from the same endpoint we're going to POST to
         const csrfResponse = await axios.get(this.CREATE_PRODUCE_URL, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { Authorization: `Bearer ${token}` },
         });
 
         console.log('🍪 CSRF Fetch Headers:', csrfResponse.headers);
 
-        // Helper to parse cookie string
-        const getCookie = (name: string, cookies: string[]) => {
-          if (!cookies) return null;
-          for (let cookie of cookies) {
+        const getCookie = (name: string, cookies: string[]): string | null => {
+          for (const cookie of cookies) {
             if (cookie.includes(name)) {
               const match = cookie.match(new RegExp(name + '=([^;]+)'));
-              return match ? match[1] : null;
+              return match?.[1] ?? null;
             }
           }
           return null;
         };
 
-        // Axios in RN might return headers as an object with lowercase keys
-        const setCookie = csrfResponse.headers['set-cookie'];
+        const setCookieHeader: unknown = (
+          csrfResponse.headers as unknown as Record<string, unknown>
+        )['set-cookie'];
 
-        if (Array.isArray(setCookie)) {
-          csrfToken = getCookie('csrftoken', setCookie);
-        } else if (typeof setCookie === 'string') {
-          const match = setCookie.match(/csrftoken=([^;]+)/);
-          if (match) csrfToken = match[1];
+        if (Array.isArray(setCookieHeader)) {
+          const cookies = setCookieHeader.filter(
+            (cookie): cookie is string => typeof cookie === 'string'
+          );
+          csrfToken = getCookie('csrftoken', cookies);
+        } else if (typeof setCookieHeader === 'string') {
+          const match = setCookieHeader.match(/csrftoken=([^;]+)/);
+          csrfToken = match?.[1] ?? null;
         }
 
         if (csrfToken) {
-          console.log('🔑 Found CSRF Token:', csrfToken);
+          console.log('🔑 Found CSRF Token');
         } else {
-          console.log('⚠️ No CSRF token found in headers, proceeding without explicit token header');
+          console.log('⚠️ No CSRF token found; proceeding without explicit token header');
         }
-
       } catch (csrfError) {
         console.warn('⚠️ Failed to fetch CSRF token, proceeding anyway:', csrfError);
       }
-
       const formData = new FormData();
-
       // Add required fields matching the curl command
       formData.append('sale_commodity', produceData.sale_commodity || '');
       formData.append('variety_name', produceData.variety_name || '');
@@ -133,13 +132,27 @@ export class ProduceService {
       }
 
       // Add photo/video if provided
+      // Add photo/video if provided
       if (produceData.photo_or_video) {
         console.log('📸 Adding photo/video to produce listing');
-        formData.append('photo_or_video', {
-          uri: produceData.photo_or_video.uri,
-          type: 'image/jpeg',
-          name: 'produce_photo.jpg',
-        } as any);
+
+        const photo = produceData.photo_or_video;
+
+        if ('uri' in photo) {
+          // React Native
+          formData.append('photo_or_video', {
+            uri: photo.uri,
+            type: photo.type,
+            name: photo.name,
+          } as any);
+        } else {
+          // Web
+          formData.append(
+            'photo_or_video',
+            photo,
+            photo instanceof File ? photo.name : 'produce_photo.jpg'
+          );
+        }
       }
 
       // Add voice description if provided

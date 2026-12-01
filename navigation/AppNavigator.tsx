@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useGlobal } from '@/context/global-provider';
 import { useEffect } from 'react';
 import { BackHandler, Alert } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+// import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from '@/hooks/useTranslation';
 
 // Import your screens
@@ -28,7 +28,7 @@ const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
 
 function TabNavigator() {
-    const navigation = useNavigation();
+    // const navigation = useNavigation();
     const { t } = useTranslation();
 
     // Handle hardware back button for Android
@@ -134,7 +134,7 @@ function TabNavigator() {
 }
 
 export default function AppNavigator() {
-    const { isLogged, isLoading } = useGlobal();
+    const { isLogged } = useGlobal();
     const { t } = useTranslation();
 
     return (
