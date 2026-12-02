@@ -37,7 +37,7 @@ export const en = {
   branding: {
     appName: "MandiGo",
     tagline: "Manage crops, explore prices, and prepare for digital trading",
-    copyright: "© {{year}} MandiGo. All rights reserved.",
+    copyright: "© 2025–{{year}} MandiGo™. All rights reserved.",  
   },
 
   // Authentication

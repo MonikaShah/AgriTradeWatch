@@ -39,7 +39,7 @@ export const hi: TranslationKeys = {
   branding: {
     appName: "मंडीगो",
     tagline: "फसलों का प्रबंधन करें, कीमतें देखें, और डिजिटल व्यापार के लिए तैयार रहें",
-    copyright: "© {{year}} मंडीगो। सर्वाधिकार सुरक्षित।",
+    copyright: "© 2025–{{year}} मंडीगो™। सर्वाधिकार सुरक्षित।",
   },
 
   // Authentication
