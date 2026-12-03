@@ -6,13 +6,11 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Linking,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useRoute, RouteProp } from "@react-navigation/native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLanguage } from "@/context/language-provider";
 
 import profileService, { FarmerProfileData, DTEntry } from "@/services/profile-service";
@@ -281,17 +279,9 @@ const getAvatarColor = (username: string): AvatarColors => {
   const [entries, setEntries] = useState<DTEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
-
   useEffect(() => {
-    checkLoginStatus();
     fetchFarmerData();
   }, [username]);
-
-  const checkLoginStatus = async () => {
-    const token = await AsyncStorage.getItem("auth_token");
-    setIsLoggedIn(!!token);
-  };
 
   const fetchFarmerData = async () => {
     setLoading(true);
@@ -396,23 +386,6 @@ const getAvatarColor = (username: string): AvatarColors => {
               />
               <Text style={styles.detailText}>{profile.email}</Text>
             </View>
-            {isLoggedIn && (
-              <TouchableOpacity
-                style={styles.detailRow}
-                onPress={() => {
-                  const phoneNumber = profile.mobile.replace(/[^0-9]/g, "");
-                  Linking.openURL(`https://wa.me/${phoneNumber}`);
-                }}
-              >
-                <Ionicons
-                  name="logo-whatsapp"
-                  size={20}
-                  color="#25D366"
-                  style={styles.detailIcon}
-                />
-                <Text style={styles.detailText}>{profile.mobile}</Text>
-              </TouchableOpacity>
-            )}
           </View>
         </View>
 

@@ -60,6 +60,11 @@ export const en = {
     alreadyHaveAccount: "Already have an account?",
     logout: "Sign Out",
     logoutConfirm: "Are you sure you want to sign out?",
+    consentTitle: "Your data and consent",
+    consentText: "To create your account, MandiGo stores your username, email, phone number and location. Your location is used to show crop prices near you. Your username may be shown to other users on farmer profiles and Digital Thela, and the crop data you enter is shown on the public dashboard. You can ask us to delete your data at any time.",
+    consentAccept: "I have read and agree to this and the Privacy Policy",
+    privacyPolicy: "Read the Privacy Policy",
+    consentRequired: "Please accept the consent terms to create your account.",
 
     // User Types
     iAmA: "I am a",

@@ -19,6 +19,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 
 // Local imports
 import { signUpStyles as styles } from "@/components/auth/SignUpStyles";
+import { loginStyles as consentStyles } from "@/components/auth/LoginStyle";
 import { useGlobal } from "@/context/global-provider";
 import { useTranslation } from "@/hooks/useTranslation";
 import authService from "@/services/auth-service";
@@ -28,6 +29,9 @@ import { APIError } from "@/services/api";
 import { FormInput, SelectionButton, SelectionModal } from "@/components/auth/FormComponents";
 import GlobalLoader from "@/components/Loader";
 import illustration from "@/assets/images/workers-farm-activity-illustration 2.png";
+
+// TODO: replace with your real Privacy Policy page once it is published
+const PRIVACY_POLICY_URL = "https://mandigo.in/data-policy/";
 
 
 
@@ -72,6 +76,7 @@ const SignUp = () => {
   const selectedUserTypeLabel =
     userTypeOptions.find((type) => type.id === selectedUserType)?.name ?? t.auth.userTypeFarmer;
   const [isRegistering, setIsRegistering] = useState<boolean>(false);
+  const [consentAccepted, setConsentAccepted] = useState<boolean>(false);
   const [isRequestingLocation, setIsRequestingLocation] = useState<boolean>(true); // Start as true to show waiting state
 
   // --- Effects ---
@@ -113,6 +118,12 @@ useEffect(() => {
 
   const handleFormSubmit = useCallback(async () => {
     const { email, password, username, phoneNumber } = form;
+
+    // Consent must be given before any personal data is sent to the server
+    if (!consentAccepted) {
+      Alert.alert(t.auth.validationError, t.auth.consentRequired);
+      return;
+    }
 
     // Client-side Validation
     if (!username.trim() || !password.trim()) {
@@ -194,7 +205,7 @@ useEffect(() => {
       setIsRegistering(false);
       setIsLoading(false);
     }
-  }, [form, selectedUserType, currentLocation, setIsLoading, t]);
+  }, [form, selectedUserType, currentLocation, consentAccepted, setIsLoading, t]);
 
   const handleRetryLocation = useCallback(async () => {
     setIsRequestingLocation(true);
@@ -365,13 +376,41 @@ useEffect(() => {
               maxLength={10}
             />
 
+            {/* Consent */}
+            <View style={consentStyles.disclaimerContainer}>
+              <Text style={consentStyles.disclaimerText}>
+                <Text style={consentStyles.disclaimerLabel}>{t.auth.consentTitle}: </Text>
+                {t.auth.consentText}
+              </Text>
+              <TouchableOpacity
+                onPress={() => Linking.openURL(PRIVACY_POLICY_URL)}
+                accessibilityRole="link"
+              >
+                <Text style={{ color: "#2E7D32", textDecorationLine: "underline", marginBottom: 12 }}>
+                  {t.auth.privacyPolicy}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={consentStyles.checkboxContainer}
+                onPress={() => setConsentAccepted((prev) => !prev)}
+                disabled={isRegistering}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: consentAccepted }}
+              >
+                <View style={[consentStyles.checkbox, consentAccepted && consentStyles.checkboxChecked]}>
+                  {consentAccepted && <Ionicons name="checkmark" size={18} color="#fff" />}
+                </View>
+                <Text style={consentStyles.checkboxLabel}>{t.auth.consentAccept}</Text>
+              </TouchableOpacity>
+            </View>
+
             <TouchableOpacity
               style={[
                 styles.submitButton,
-                isRegistering && styles.submitButtonDisabled
+                (isRegistering || !consentAccepted) && styles.submitButtonDisabled
               ]}
               onPress={handleFormSubmit}
-              disabled={isRegistering}
+              disabled={isRegistering || !consentAccepted}
             >
               <Text style={styles.submitButtonText}>
                 {isRegistering ? t.auth.creatingAccount : t.auth.signUp}
