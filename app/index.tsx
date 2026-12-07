@@ -8,7 +8,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import Constants from "expo-constants";
 
 // Local assets, styles, and context
-import logo from "@/assets/images/logo2-transparent.png";
+import logo from "@/assets/images/logo-app.png";
 import { indexStyles as styles } from "@/components/IndexCss";
 import { useGlobal } from "@/context/global-provider";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -69,9 +69,9 @@ export default function Index() {
     if (canOpen) {
       await Linking.openURL(url);
     } else {
-      Alert.alert("Error", `Cannot open the URL: ${url}`);
+      Alert.alert(t.common.error, t.ui.cannotOpenUrl.replace("{{url}}", url));
     }
-  }, []);
+  }, [t]);
 
   // --- Effects ---
 
@@ -125,7 +125,7 @@ export default function Index() {
         <View style={styles.container} key={`container-${language}`}>
           {/* Header */}
           <View style={styles.header}>
-            <Image source={logo} style={styles.logo} />
+            <Image source={logo} style={styles.logo} resizeMode="contain" />
             {/* <Text style={styles.appName} key={`appName-${language}`}>{t.branding.appName}</Text> */}
             <Text style={styles.tagline} key={`tagline-${language}`}>{t.branding.tagline}</Text>
           </View>

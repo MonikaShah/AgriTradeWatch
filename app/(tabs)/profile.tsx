@@ -65,6 +65,8 @@ const useUserData = () => {
   const { updateUserProfile } = useGlobal();
   const [user, setUser] = useState<ProfileData | null>(null);
 
+  const { t } = useTranslation();
+
   const fetchUserData = useCallback(async () => {
     try {
       const profileData = await profileService.getProfile();
@@ -73,9 +75,9 @@ const useUserData = () => {
       updateUserProfile({ ...profileData, job: (profileData.job ?? "consumer") as User["job"] });
     } catch (err: any) {
       console.error('Error fetching profile:', err);
-      Alert.alert('Error', 'Failed to load profile data. Please try again.');
+      Alert.alert(t.common.error, t.ui.profileLoadFailed);
     }
-  }, [updateUserProfile]);
+  }, [updateUserProfile, t]);
 
   useEffect(() => {
     fetchUserData();
@@ -282,9 +284,9 @@ const Profile = () => {
     try {
       await setLanguage(languageCode as 'en' | 'hi' | 'mr');
       setModal(null);
-      Alert.alert(t.common.success, "Language updated successfully");
+      Alert.alert(t.common.success, t.ui.languageUpdated);
     } catch (err: any) {
-      Alert.alert(t.common.error, err.message || "Failed to update language.");
+      Alert.alert(t.common.error, err.message || t.ui.languageUpdateFailed);
     } finally {
       setIsLoading(false);
     }
@@ -400,7 +402,7 @@ const Profile = () => {
       <SelectionModal
         visible={modal === 'userType'}
         onClose={() => setModal(null)}
-        title="Select User Type"
+        title={t.ui.selectUserType}
         options={USER_TYPES}
         selectedValue={selectedUserType}
         onSelect={handleUserTypeChange}

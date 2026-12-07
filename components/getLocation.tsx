@@ -10,6 +10,8 @@ import {
   Text,
   ActivityIndicator,
 } from "react-native";
+import { useTranslation } from "@/hooks/useTranslation";
+import { getCurrentTranslations as tr } from "@/context/language-provider";
 
 // ---------- Constants ----------
 const LOCATION_PERMISSION_REQUESTED_KEY = "@location_permission_requested";
@@ -26,7 +28,8 @@ type SetCurrentLocation = (location: Location.LocationObject) => void;
 // ---------- Loading screen ----------
 export const LocationPermissionLoading: React.FC<
   LocationPermissionLoadingProps
-> = ({ message = "Requesting location permission..." }) => {
+> = ({ message }) => {
+  const { t } = useTranslation();
   return (
     <View
       style={{
@@ -59,7 +62,7 @@ export const LocationPermissionLoading: React.FC<
           marginBottom: 30,
         }}
       >
-        {message}
+        {message ?? t.ui.requestingLocation}
       </Text>
       < ActivityIndicator size="large" color="#49A760" />
       <Text
@@ -72,10 +75,54 @@ export const LocationPermissionLoading: React.FC<
           }
         }
       >
-        Please allow location access to continue
+        {t.ui.allowLocationToContinue}
       </Text>
     </View>
   );
+};
+
+// ---------- Robust position fetch ----------
+const POSITION_TIMEOUT_MS = 15000;
+const LAST_KNOWN_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
+
+const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    promise
+      .then((value) => { clearTimeout(timer); resolve(value); })
+      .catch(() => { clearTimeout(timer); resolve(null); });
+  });
+
+/**
+ * Gets the device position without hanging forever.
+ * 1. Checks that device location services (GPS) are switched on.
+ * 2. Uses a recent cached position if one exists (instant).
+ * 3. Otherwise asks for a fresh fix with Balanced accuracy and a 15 s timeout
+ *    (High accuracy often never resolves indoors on Android).
+ * 4. Falls back to any cached position if the fresh fix times out.
+ */
+export const fetchPositionWithFallback = async (): Promise<Location.LocationObject | null> => {
+  const servicesOn = await Location.hasServicesEnabledAsync().catch(() => true);
+  if (!servicesOn) {
+    if (Platform.OS === "android") {
+      // Shows the system "Turn on location?" dialog
+      await Location.enableNetworkProviderAsync().catch(() => undefined);
+    }
+    if (!(await Location.hasServicesEnabledAsync().catch(() => false))) {
+      return null;
+    }
+  }
+
+  const recent = await Location.getLastKnownPositionAsync({ maxAge: LAST_KNOWN_MAX_AGE_MS }).catch(() => null);
+  if (recent) return recent;
+
+  const fresh = await withTimeout(
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+    POSITION_TIMEOUT_MS
+  );
+  if (fresh) return fresh;
+
+  return Location.getLastKnownPositionAsync().catch(() => null);
 };
 
 // ---------- Exit app ----------
@@ -83,8 +130,8 @@ const exitApp = (): void => {
   if (Platform.OS === "android") {
     BackHandler.exitApp();
   } else {
-    // iOS does not allow programmatic exit
-    throw new Error("Location permission required");
+    // iOS does not allow programmatic exit; throwing here used to crash the app.
+    // Do nothing and let the user continue with limited features.
   }
 };
 
@@ -153,16 +200,16 @@ export const getMandatoryLocation = async (
     if (status !== "granted") {
       // Permission denied - show alert to open settings (no recursive call)
       Alert.alert(
-        "Location Permission Required",
-        "MandiGo requires location access to show crop prices near you and help you track market trends. Please enable location in your device settings.",
+        tr().ui.locationPermissionTitle,
+        tr().ui.locationPermissionMessage,
         [
           {
-            text: "Open Settings",
+            text: tr().ui.openSettings,
             onPress: openLocationSettings,
             style: "default",
           },
           {
-            text: "Exit App",
+            text: tr().ui.exitApp,
             onPress: () => {
               console.log("User chose to exit app due to denied location permission");
               exitApp();
@@ -178,9 +225,19 @@ export const getMandatoryLocation = async (
     }
 
     console.log("Location permission granted, fetching current position...");
-    const location = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.High,
-    });
+    const location = await fetchPositionWithFallback();
+    if (!location) {
+      Alert.alert(
+        tr().ui.locationUnavailableTitle,
+        tr().ui.locationUnavailableMessage,
+        [
+          { text: tr().ui.openSettings, onPress: openLocationSettings },
+          { text: tr().common.ok, style: "cancel" },
+        ]
+      );
+      if (onError) onError("Location unavailable");
+      return null;
+    }
 
     console.log("Location obtained successfully:", location.coords);
     if (setCurrentLocation) setCurrentLocation(location);
@@ -196,16 +253,16 @@ export const getMandatoryLocation = async (
         error.message?.includes("denied"))
     ) {
       Alert.alert(
-        "Location Permission Error",
-        "Location access is required for MandiGo to function properly. Please enable location permissions in your device settings.",
+        tr().ui.locationPermissionErrorTitle,
+        tr().ui.locationPermissionErrorMessage,
         [
           {
-            text: "Open Settings",
+            text: tr().ui.openSettings,
             onPress: openLocationSettings,
             style: "default",
           },
           {
-            text: "Exit App",
+            text: tr().ui.exitApp,
             onPress: () => exitApp(),
             style: "destructive",
           },
@@ -215,16 +272,16 @@ export const getMandatoryLocation = async (
     } else {
       // GPS/network error - offer to open settings (no recursive retry)
       Alert.alert(
-        "Location Error",
-        "Unable to get your current location. Please check your GPS settings and try again.",
+        tr().ui.locationErrorTitle,
+        tr().ui.locationGpsFailed,
         [
           {
-            text: "Open Settings",
+            text: tr().ui.openSettings,
             onPress: openLocationSettings,
             style: "default",
           },
           {
-            text: "Cancel",
+            text: tr().common.cancel,
             style: "cancel",
           },
         ],

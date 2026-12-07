@@ -1300,7 +1300,7 @@ const MapScreen = () => {
                 mapStyles.autoRefreshText,
                 state.autoRefresh && mapStyles.autoRefreshTextActive
               ]}>
-                Auto Refresh
+                {t.ui.autoRefresh}
               </Text>
             </TouchableOpacity>
 

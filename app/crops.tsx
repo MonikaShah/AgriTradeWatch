@@ -26,6 +26,7 @@ import { useOrientation } from "@/utils/orientationUtils";
 import { createCropsStyles } from "@/utils/responsiveStyles";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useCommodities } from "@/hooks/useCommodities";
+import { sanitizeDecimalInput, parseDecimal } from "@/utils/decimalInput";
 
 const ADD_CROP_ENABLED = true;
 // Set to `true` to show the camera/gallery UI.
@@ -82,7 +83,6 @@ interface AddCropPayload {
   unit?: string;
   reportingAs: "buyer" | "seller";
 }
-
 // Helper function to generate filename for images
 // In your component
 const generateImageFileName = (commodity: string): string => {
@@ -224,7 +224,7 @@ useEffect(() => {
         }
       }
     }
-  }, [form.name]);
+  }, [form.name, t]);
 
   const handlePickImage = useCallback(async () => {
     try {
@@ -232,7 +232,7 @@ useEffect(() => {
       if (status !== "granted") {
         Alert.alert(
           t.common.required,
-          "Please grant media library access in your device settings."
+          t.ui.mediaPermissionSettings
         );
         return;
       }
@@ -259,7 +259,7 @@ useEffect(() => {
       }
     } catch (error) {
       console.error("Error picking image:", error);
-      Alert.alert(t.common.error || "Error", "Failed to pick image");
+      Alert.alert(t.common.error || "Error", t.ui.failedPickImage);
     }
   }, [form.name, t]);
 
@@ -276,7 +276,7 @@ useEffect(() => {
     if (userRole !== 'farmer' && userRole !== 'consumer' && userRole !== 'retailer') {
       Alert.alert(
         t.common.error || "Error",
-        "You are not allowed to add crop data.",
+        t.ui.notAllowedAddCrop,
         [{ text: t.common.ok || "OK" }]
       );
       return;
@@ -300,8 +300,8 @@ useEffect(() => {
     }
 
     // Validate numeric inputs
-    const price = parseFloat(form.pricePerUnit);
-    const quantity = parseFloat(form.quantity);
+    const price = parseDecimal(form.pricePerUnit);
+    const quantity = parseDecimal(form.quantity);
 
     if (isNaN(price) || price <= 0) {
       Alert.alert(t.auth.validationError, t.crops.validPrice);
@@ -342,8 +342,8 @@ useEffect(() => {
         commodity: selectedCrop
           ? `${selectedCrop.icon} ${selectedCrop.labelKey && t.crops[selectedCrop.labelKey as keyof typeof t.crops] ? t.crops[selectedCrop.labelKey as keyof typeof t.crops] : selectedCrop.label}`
           : response.commodity,
-        price: form.pricePerUnit,
-        quantity: form.quantity,
+        price: String(price),
+        quantity: String(quantity),
         unit: form.unit,
         reportingAs: form.reportingAs,
       });
@@ -353,7 +353,7 @@ useEffect(() => {
       Alert.alert(
         t.crops.submissionError,
         error.message ||
-        "Failed to submit crop data. Please check your internet connection and try again."
+        t.ui.submitCropFailed
       );
     } finally {
       setIsLoading(false);
@@ -364,7 +364,9 @@ useEffect(() => {
     setShowSuccessModal(false);
     setSuccessData(null);
     // Reset form but keep the default reportingAs based on user's job
-    const newDefault = String(userRole).toLowerCase() === 'farmer' ? 'seller' : 'buyer';
+    const role = String(userRole).toLowerCase();
+    const newDefault = role === "farmer" || role === "retailer" ? "seller" : "buyer";
+    
     setForm({ name: "", pricePerUnit: "", quantity: "", unit: "Kg", reportingAs: newDefault as "buyer" | "seller" });
     setPhoto(null);
   }, [userRole]);
@@ -500,9 +502,9 @@ useEffect(() => {
                     mode="outlined"
                     value={form.pricePerUnit}
                     onChangeText={(text) =>
-                      setForm((f) => ({ ...f, pricePerUnit: text }))
+                      setForm((f) => ({ ...f, pricePerUnit: sanitizeDecimalInput(text) }))
                     }
-                    keyboardType="numeric"
+                    keyboardType="decimal-pad"
                     placeholder={
                       form.reportingAs === 'seller'
                         ? (t.crops.enterSellingPrice || 'Enter selling price')
@@ -528,9 +530,9 @@ useEffect(() => {
                     mode="outlined"
                     value={form.quantity}
                     onChangeText={(text) =>
-                      setForm((f) => ({ ...f, quantity: text }))
+                      setForm((f) => ({ ...f, quantity: sanitizeDecimalInput(text) }))
                     }
-                    keyboardType="numeric"
+                    keyboardType="decimal-pad"
                     placeholder={
                       form.reportingAs === 'seller'
                         ? (t.crops.enterQuantitySold || 'Enter quantity sold')

@@ -362,7 +362,7 @@ const DigitalThela: React.FC = () => {
             style={styles.picker}
             dropdownIconColor="#7B1FA2"
           >
-            <Picker.Item label="All Commodities" value={null} />
+            <Picker.Item label={t.ui.allCommodities} value={null} />
             {commodities.map((commodity) => (
               <Picker.Item
                 key={commodity}

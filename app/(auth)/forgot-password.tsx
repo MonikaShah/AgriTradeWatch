@@ -40,13 +40,13 @@ const ForgotPasswordScreen = () => {
   const handlePasswordReset = useCallback(async () => {
     // Validate email
     if (!email.trim()) {
-      Alert.alert(t.auth.validationError, "Please enter your email address.");
+      Alert.alert(t.auth.validationError, t.ui.enterEmail);
       return;
     }
 
     // Basic email validation
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      Alert.alert(t.auth.validationError, "Please enter a valid email address.");
+      Alert.alert(t.auth.validationError, t.ui.invalidEmail);
       return;
     }
 
@@ -107,7 +107,7 @@ const ForgotPasswordScreen = () => {
             />
             <Text style={styles.title}>{t.auth.forgotPassword}</Text>
             <Text style={styles.subtitle}>
-              Enter your email address and we'll send you a link to reset your password.
+              {t.ui.resetPasswordInfo}
             </Text>
 
             <FormInput
@@ -134,7 +134,7 @@ const ForgotPasswordScreen = () => {
             </TouchableOpacity>
 
             <View style={styles.signUpContainer}>
-              <Text style={styles.signUpText}>Remember your password? </Text>
+              <Text style={styles.signUpText}>{t.ui.rememberPassword}</Text>
               <TouchableOpacity
                 disabled={isSubmitting}
                 onPress={() => navigation.goBack()}

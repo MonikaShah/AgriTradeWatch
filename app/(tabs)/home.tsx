@@ -139,7 +139,7 @@ const Home: React.FC = React.memo(() => {
         (navigation as any).navigate(screenName, params);
       } catch (error) {
         console.error("Navigation error:", error);
-        Alert.alert(t.common.error, "Unable to navigate. Please try again.");
+        Alert.alert(t.common.error, t.ui.navigateFailed);
       }
     },
     [navigation, t]
@@ -159,8 +159,8 @@ const Home: React.FC = React.memo(() => {
 
       if (feature.isLocked) {
         Alert.alert(
-          "Feature Restricted",
-          feature.lockedMessage || "This feature is not available for your account type.",
+          t.ui.featureRestricted,
+          feature.lockedMessage || t.ui.featureNotForAccount,
           [{ text: t.common.ok }]
         );
         return;

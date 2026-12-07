@@ -15,9 +15,6 @@ import { TranslationKeys } from "@/locales";
 export const useTranslation = () => {
   const { language, setLanguage, t, isLoading } = useLanguage();
 
-  console.log('🎣 useTranslation hook called, language:', language);
-  console.log('🎣 setLanguage function exists?', !!setLanguage);
-  console.log('🎣 setLanguage function:', setLanguage.toString().substring(0, 200));
 
   /**
    * Interpolates variables in translation strings

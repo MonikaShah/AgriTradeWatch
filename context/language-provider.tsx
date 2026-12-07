@@ -5,6 +5,11 @@ import { translations, LanguageCode, TranslationKeys } from "@/locales";
 
 const LANGUAGE_STORAGE_KEY = "@mandigo_language";
 
+// Current language for code that runs outside React components (e.g. location
+// helpers that show alerts). Kept in sync by LanguageProvider.
+let currentLanguage: LanguageCode = "en";
+export const getCurrentTranslations = (): TranslationKeys => translations[currentLanguage];
+
 interface LanguageContextType {
   language: LanguageCode;
   setLanguage: (lang: LanguageCode) => Promise<void>;
@@ -58,6 +63,8 @@ export const LanguageProvider: React.FC<LanguageProviderProps> = ({ children }) 
       throw error;
     }
   }, []);
+
+  currentLanguage = language;
 
   const value: LanguageContextType = useMemo(() => ({
     language,

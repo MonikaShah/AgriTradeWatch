@@ -31,6 +31,7 @@ import {
   COMMODITIES,
   CROP_UNITS,
 } from "@/constants/appConstants";
+import { sanitizeDecimalInput, parseDecimal } from "@/utils/decimalInput";
 
 // Types
 interface ProduceFormState {
@@ -450,8 +451,8 @@ const availableTehsils = useMemo(() => {
 
     if (!permission.granted) {
       Alert.alert(
-        "Camera Permission Required",
-        "Please allow camera access to take a new produce photo."
+        t.ui.cameraPermissionTitle,
+        t.ui.cameraPermissionNeeded
       );
       return;
     }
@@ -460,9 +461,9 @@ const availableTehsils = useMemo(() => {
     setIsCameraOpen(true);
   } catch (error) {
     console.error("Camera permission error:", error);
-    Alert.alert("Error", "Unable to access the camera.");
+    Alert.alert(t.common.error, t.ui.cameraUnavailable);
   }
-}, []);
+}, [t]);
 
   const handleTakePicture = useCallback(async () => {
     if (cameraRef.current) {
@@ -491,7 +492,7 @@ const availableTehsils = useMemo(() => {
         }
       }
     }
-  }, [formData.sale_commodity]);
+  }, [formData.sale_commodity, t]);
 
   const handlePickImage = useCallback(async () => {
     try {
@@ -521,7 +522,7 @@ const availableTehsils = useMemo(() => {
       console.error("Failed to select image from gallery:", error);
       Alert.alert(
         t.common.error || "Error",
-        "Unable to open the photo gallery. Please try again."
+        t.ui.galleryUnavailable
       );
     }
   }, [formData.sale_commodity, t]);
@@ -621,20 +622,20 @@ const availableTehsils = useMemo(() => {
     } catch (error) {
       console.error("Error parsing WebView message:", error);
     }
-  }, []);
+  }, [t]);
 
   const handleConfirmLocation = useCallback(() => {
     if (markerPosition) {
       setLocationConfirmed(true);
       Alert.alert(
         t.common.success || "Success",
-        "Location confirmed successfully!",
+        t.ui.locationConfirmed,
         [{ text: t.common.ok || "OK" }]
       );
     } else {
       Alert.alert(
         t.common.error || "Error",
-        "Please select a location on the map",
+        t.ui.selectLocationOnMap,
         [{ text: t.common.ok || "OK" }]
       );
     }
@@ -650,13 +651,13 @@ const availableTehsils = useMemo(() => {
       return false;
     }
 
-    const quantity = parseFloat(formData.quantity_for_sale);
+    const quantity = parseDecimal(formData.quantity_for_sale);
     if (isNaN(quantity) || quantity <= 0) {
       Alert.alert(t.common.error, t.digitalThela.validQuantity || "Please enter a valid quantity");
       return false;
     }
 
-    const cost = parseFloat(formData.cost);
+    const cost = parseDecimal(formData.cost);
     if (isNaN(cost) || cost <= 0) {
       Alert.alert(t.common.error, t.digitalThela.validCost || "Please enter a valid cost");
       return false;
@@ -725,7 +726,7 @@ const availableTehsils = useMemo(() => {
       console.log("🎙️ Recording started");
     } catch (err) {
       console.error("Failed to start recording:", err);
-      Alert.alert(t.common.error || "Error", "Failed to start recording");
+      Alert.alert(t.common.error || "Error", t.ui.recordingFailed);
     }
   }, [t]);
 
@@ -832,8 +833,8 @@ const availableTehsils = useMemo(() => {
         method: "organic", // Default
         sowing_date: new Date().toISOString().split("T")[0],
         harvest_date: new Date().toISOString().split("T")[0],
-        quantity_for_sale: formData.quantity_for_sale ? parseFloat(formData.quantity_for_sale) : "",
-        cost: formData.cost ? parseFloat(formData.cost) : "",
+        quantity_for_sale: formData.quantity_for_sale ? parseDecimal(formData.quantity_for_sale) : "",
+        cost: formData.cost ? parseDecimal(formData.cost) : "",
         unit: formData.unit || "",
         produce_expense: 0,
         profit_expectation: 0,
@@ -997,7 +998,7 @@ const availableTehsils = useMemo(() => {
                     ))}
                     <Picker.Item
                       key="other"
-                      label="Other"
+                      label={t.ui.other}
                       value="other"
                       color="#000"
                       style={{ backgroundColor: "#fff" }}
@@ -1010,14 +1011,14 @@ const availableTehsils = useMemo(() => {
               {formData.sale_commodity === "other" && (
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>
-                    New Commodity (Optional)
+                    {t.ui.newCommodityOptional}
                   </Text>
                   <TextInput
                     style={styles.textInput}
                     mode="outlined"
                     value={formData.new_commodity}
                     onChangeText={(value) => updateField("new_commodity", value)}
-                    placeholder="Enter new commodity if not in list"
+                    placeholder={t.ui.enterNewCommodity}
                     outlineColor="#E0E0E0"
                     activeOutlineColor="#9C27B0"
                   />
@@ -1050,10 +1051,10 @@ const availableTehsils = useMemo(() => {
                   mode="outlined"
                   value={formData.quantity_for_sale}
                   onChangeText={(value) =>
-                    updateField("quantity_for_sale", value)
+                    updateField("quantity_for_sale", sanitizeDecimalInput(value))
                   }
                   placeholder={t.digitalThela.enterQuantity || "Enter quantity"}
-                  keyboardType="numeric"
+                  keyboardType="decimal-pad"
                   outlineColor="#E0E0E0"
                   activeOutlineColor="#9C27B0"
                 />
@@ -1068,9 +1069,9 @@ const availableTehsils = useMemo(() => {
                   style={styles.textInput}
                   mode="outlined"
                   value={formData.cost}
-                  onChangeText={(value) => updateField("cost", value)}
+                  onChangeText={(value) => updateField("cost", sanitizeDecimalInput(value))}
                   placeholder={t.digitalThela.enterCostPerUnit || "Enter cost per unit"}
-                  keyboardType="numeric"
+                  keyboardType="decimal-pad"
                   outlineColor="#E0E0E0"
                   activeOutlineColor="#9C27B0"
                 />
@@ -1110,7 +1111,7 @@ const availableTehsils = useMemo(() => {
 
               {/* State Picker */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>State</Text>
+                <Text style={styles.inputLabel}>{t.ui.state}</Text>
                 <View style={[styles.pickerContainer, { backgroundColor: "#fff" }]}>
                   <Picker
                     selectedValue={formData.state}
@@ -1129,7 +1130,7 @@ const availableTehsils = useMemo(() => {
               {/* District Picker */}
               {formData.state && (
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>District</Text>
+                  <Text style={styles.inputLabel}>{t.ui.district}</Text>
                   <View style={[styles.pickerContainer, { backgroundColor: "#fff" }]}>
                     <Picker
                       selectedValue={formData.district}
@@ -1150,7 +1151,7 @@ const availableTehsils = useMemo(() => {
               {/* Tehsil Picker */}
               {formData.district && (
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Tehsil</Text>
+                  <Text style={styles.inputLabel}>{t.ui.tehsil}</Text>
                   <View style={[styles.pickerContainer, { backgroundColor: "#fff" }]}>
                     <Picker
                       selectedValue={formData.tehsil}
@@ -1181,7 +1182,7 @@ const availableTehsils = useMemo(() => {
               {/* Location Map */}
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>
-                  Drag the marker OR choose district and Tehsil to change the location
+                  {t.ui.dragMarkerHint}
                 </Text>
                 {currentLocation && markerPosition && (
                   <>
@@ -1205,7 +1206,7 @@ const availableTehsils = useMemo(() => {
                         style={styles.confirmLocationGradient}
                       >
                         <Ionicons name="checkmark-circle" size={20} color="#fff" />
-                        <Text style={styles.confirmLocationText}>Confirm Location</Text>
+                        <Text style={styles.confirmLocationText}>{t.ui.confirmLocation}</Text>
                       </LinearGradient>
                     </TouchableOpacity>
                     {locationConfirmed && (
@@ -1325,11 +1326,11 @@ const availableTehsils = useMemo(() => {
                     style={styles.imageButton}
                     onPress={handlePickImage}
                     accessible={true}
-                    accessibilityLabel="Choose photo from gallery"
+                    accessibilityLabel={t.ui.chooseFromGallery}
                   >
                     <Ionicons name="images" size={24} color="#9C27B0" />
                     <Text style={styles.imageButtonText}>
-                      Choose from Gallery
+                      {t.ui.chooseFromGallery}
                     </Text>
                   </TouchableOpacity>
                 </View>

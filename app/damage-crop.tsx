@@ -25,6 +25,7 @@ import { createCropsStyles } from "@/utils/responsiveStyles";
 import { useTranslation } from "@/hooks/useTranslation";
 import { COMMODITIES, DAMAGE_UNITS, DAMAGE_PLACE } from "@/constants/appConstants";
 import { DamageCropFormData } from "@/types/api";
+import { sanitizeDecimalInput, parseDecimal } from "@/utils/decimalInput";
 
 const DamageCrop: React.FC = () => {
   const navigation = useNavigation();
@@ -67,7 +68,7 @@ const DamageCrop: React.FC = () => {
       if (status !== "granted") {
         Alert.alert(
           t.common.error,
-          "Sorry, we need media library permissions to upload photos."
+          t.ui.mediaPermissionNeeded
         );
       }
     })();
@@ -115,7 +116,7 @@ const DamageCrop: React.FC = () => {
       }
     } catch (error) {
       console.error("Error picking image:", error);
-      Alert.alert(t.common.error, "Failed to pick image");
+      Alert.alert(t.common.error, t.ui.failedPickImage);
     }
   };
 
@@ -126,7 +127,7 @@ const DamageCrop: React.FC = () => {
       if (status !== "granted") {
         Alert.alert(
           t.common.error,
-          "Sorry, we need camera permissions to take photos."
+          t.ui.cameraPermissionNeeded
         );
         return;
       }
@@ -147,7 +148,7 @@ const DamageCrop: React.FC = () => {
       }
     } catch (error) {
       console.error("Error taking photo:", error);
-      Alert.alert(t.common.error, "Failed to take photo");
+      Alert.alert(t.common.error, t.ui.failedTakePhoto);
     }
   };
 
@@ -175,7 +176,7 @@ const DamageCrop: React.FC = () => {
       return false;
     }
 
-    const damageAmount = parseFloat(formData.damage);
+    const damageAmount = parseDecimal(formData.damage);
     if (isNaN(damageAmount) || damageAmount <= 0) {
       Alert.alert(t.common.error, t.damageCrop.validDamageAmount);
       return false;
@@ -232,7 +233,7 @@ const DamageCrop: React.FC = () => {
     try {
       const payload = {
         commodity: formData.commodity,
-        damage: parseFloat(formData.damage),
+        damage: parseDecimal(formData.damage),
         unit: formData.unit,
         place_damage: formData.place_damage,
         damage_date: formData.damage_date,
@@ -340,9 +341,9 @@ const DamageCrop: React.FC = () => {
               <TextInput
                 mode="outlined"
                 value={formData.damage}
-                onChangeText={(value) => updateField("damage", value)}
+                onChangeText={(value) => updateField("damage", sanitizeDecimalInput(value))}
                 placeholder={t.damageCrop.enterDamageAmount}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
                 style={styles.textInput}
                 outlineColor="#E0E0E0"
                 activeOutlineColor="#FF6B6B"

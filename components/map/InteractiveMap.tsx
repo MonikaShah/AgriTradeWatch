@@ -3,6 +3,7 @@ import { View, Text } from "react-native";
 import WebView from "react-native-webview";
 import { MAP_CONFIG } from "@/constants/mapConfig";
 import { mapStyles } from "./mapStyles";
+import { useTranslation } from "@/hooks/useTranslation";
 
 // Type definitions
 interface LocationCoords {
@@ -54,6 +55,8 @@ const InteractiveMap = React.forwardRef((
   }: InteractiveMapProps,
   ref: ForwardedRef<WebView>
 ) => {
+  const { t } = useTranslation();
+
   // Use forwarded ref or create local ref
   const localWebViewRef = useRef<WebView>(null);
   const webViewRef = ref || localWebViewRef;
@@ -326,9 +329,9 @@ const InteractiveMap = React.forwardRef((
     
     return (
       <View style={mapStyles.mapLoading}>
-        <Text style={mapStyles.mapLoadingText}>Loading Map...</Text>
+        <Text style={mapStyles.mapLoadingText}>{t.ui.loadingMap}</Text>
         <Text style={{ fontSize: 12, color: '#666', marginTop: 5 }}>
-          Using default location. Please enable location services for better experience.
+          {t.ui.defaultLocationNotice}
         </Text>
       </View>
     );
@@ -338,9 +341,9 @@ const InteractiveMap = React.forwardRef((
     console.log('InteractiveMap: No map HTML generated');
     return (
       <View style={mapStyles.mapLoading}>
-        <Text style={mapStyles.mapLoadingText}>Preparing Map...</Text>
+        <Text style={mapStyles.mapLoadingText}>{t.ui.preparingMap}</Text>
         <Text style={{ fontSize: 12, color: '#666', marginTop: 5 }}>
-          Generating map content...
+          {t.ui.generatingMap}
         </Text>
       </View>
     );
@@ -370,7 +373,7 @@ const InteractiveMap = React.forwardRef((
       startInLoadingState={true}
       renderLoading={() => (
         <View style={mapStyles.mapLoading}>
-          <Text style={mapStyles.mapLoadingText}>Loading Map...</Text>
+          <Text style={mapStyles.mapLoadingText}>{t.ui.loadingMap}</Text>
         </View>
       )}
     />

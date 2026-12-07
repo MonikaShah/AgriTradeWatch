@@ -47,6 +47,7 @@ interface GlobalContextType {
     logout: () => Promise<void>;
     requireAuthentication: <T>(callback: () => T) => T | null;
     updateUserProfile: (user: User) => void;
+    refreshLocation: () => Promise<Location | null>;
 
     // Exposed Setters (use with caution)
     setIsLoading: React.Dispatch<React.SetStateAction<boolean>>;
@@ -180,44 +181,53 @@ export const GlobalProvider = ({ children }: GlobalProviderProps): JSX.Element =
         };
     }, []);
 
-    // Effect 4: Request mandatory location permission once on app start.
-    useEffect(() => {
-        const requestLocation = async () => {
-            // Skip if location has already been requested
-            if (hasRequestedLocationRef.current) {
-                console.log('GlobalProvider: Location already requested, skipping');
-                return;
+    // Effect 4: Get the location on app start, and again whenever the app comes
+    // back to the foreground without one (e.g. after the user enabled GPS or
+    // granted permission in Settings).
+    const isFetchingLocationRef = useRef<boolean>(false);
+
+    const refreshLocation = useCallback(async (): Promise<Location | null> => {
+        if (isFetchingLocationRef.current) return null;
+        isFetchingLocationRef.current = true;
+        try {
+            const location = await getMandatoryLocation();
+            if (location && location.coords) {
+                const contextLocation: Location = {
+                    latitude: location.coords.latitude,
+                    longitude: location.coords.longitude,
+                    ...(location.coords.accuracy != null && { accuracy: location.coords.accuracy }),
+                    timestamp: location.timestamp || Date.now(),
+                };
+                setCurrentLocation(contextLocation);
+                return contextLocation;
             }
-
-            hasRequestedLocationRef.current = true;
-
-            try {
-                // Assumes getMandatoryLocation is promise-based for cleaner async/await
-                console.log('GlobalProvider: Requesting location...');
-                const location = await getMandatoryLocation();
-                console.log('GlobalProvider: Raw location received:', location);
-
-                if (location && location.coords) {
-                    // Convert to the format expected by global context
-                    const contextLocation: Location = {
-                        latitude: location.coords.latitude,
-                        longitude: location.coords.longitude,
-                        ...(location.coords.accuracy != null && { accuracy: location.coords.accuracy }),
-                        timestamp: location.timestamp || Date.now()
-                    };
-                    console.log('GlobalProvider: Setting location in context:', contextLocation);
-                    setCurrentLocation(contextLocation);
-                } else {
-                    console.warn('GlobalProvider: Invalid location structure received');
-                }
-            } catch (error) {
-                console.warn("Location permission was denied or failed to retrieve.", error);
-                // Don't reset hasRequestedLocationRef - persistence is handled in getLocation.tsx
-            }
-        };
-
-        requestLocation();
+            return null;
+        } catch (error) {
+            console.warn("Location permission was denied or failed to retrieve.", error);
+            return null;
+        } finally {
+            isFetchingLocationRef.current = false;
+        }
     }, []);
+
+    useEffect(() => {
+        if (!hasRequestedLocationRef.current) {
+            hasRequestedLocationRef.current = true;
+            refreshLocation();
+        }
+    }, [refreshLocation]);
+
+    const currentLocationRef = useRef<Location | null>(null);
+    currentLocationRef.current = currentLocation;
+
+    useEffect(() => {
+        const subscription = AppState.addEventListener('change', (nextState) => {
+            if (nextState === 'active' && !currentLocationRef.current) {
+                refreshLocation();
+            }
+        });
+        return () => subscription.remove();
+    }, [refreshLocation]);
 
     // --- Memoized Callbacks & Derived State ---
 
@@ -259,6 +269,7 @@ export const GlobalProvider = ({ children }: GlobalProviderProps): JSX.Element =
         logout,
         requireAuthentication,
         updateUserProfile,
+        refreshLocation,
         setIsLoading,
     };
 

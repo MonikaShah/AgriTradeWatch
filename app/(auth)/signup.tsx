@@ -49,7 +49,7 @@ type UserJob = 'farmer' | 'consumer' | 'retailer';
 
 const SignUp = () => {
   const navigation = useNavigation();
-  const { setIsLoading, currentLocation } = useGlobal();
+  const { setIsLoading, currentLocation, refreshLocation } = useGlobal();
   const { t } = useTranslation();
 
   const [form, setForm] = useState<SignUpFormState>({
@@ -131,15 +131,15 @@ useEffect(() => {
       return;
     }
     if (!email.trim()) {
-      Alert.alert(t.auth.validationError, "Email address is required.");
+      Alert.alert(t.auth.validationError, t.ui.emailRequired);
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      Alert.alert(t.auth.validationError, "Please enter a valid email address.");
+      Alert.alert(t.auth.validationError, t.ui.invalidEmail);
       return;
     }
     if (password.length < 6) {
-      Alert.alert(t.auth.validationError, "Password must be at least 6 characters long.");
+      Alert.alert(t.auth.validationError, t.ui.passwordTooShort);
       return;
     }
 
@@ -218,7 +218,7 @@ useEffect(() => {
         console.log('Signup: Permission not granted, directing to settings');
         Alert.alert(
           t.auth.locationRequired,
-          "Please enable location permission in your device settings.",
+          t.ui.locationPermissionSettings,
           [
             {
               text: "Open Settings",
@@ -237,28 +237,23 @@ useEffect(() => {
         return;
       }
 
-      // Permission granted - fetch location
-      console.log('Signup: Permission granted, fetching location...');
-      const location = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
-      });
-
-      if (location) {
-        console.log('Signup: Location fetched successfully:', location.coords);
-        // Note: This updates local state only. The global context should be updated
-        // via the GlobalProvider's location request on app start.
+      // Permission granted - fetch location and store it in the global context
+      // (previously the location was fetched here and then thrown away)
+      const fresh = await refreshLocation();
+      if (!fresh) {
+        console.log('Signup: Location still unavailable after retry');
       }
     } catch (error) {
       console.error('Signup: Location request failed:', error);
       Alert.alert(
         t.common.error,
-        "Unable to get your location. Please check your GPS settings and try again.",
+        t.ui.locationGpsFailed,
         [{ text: t.common.ok }]
       );
     } finally {
       setIsRequestingLocation(false);
     }
-  }, [t]);
+  }, [t, refreshLocation]);
 
   return (
     <SafeAreaView style={styles.safeArea}>

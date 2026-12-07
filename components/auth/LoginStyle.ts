@@ -20,11 +20,11 @@ export const loginStyles = StyleSheet.create({
   signUpLink: { color: "#2E7D32", fontWeight: "bold", fontSize: 16 },
   disclaimerContainer: { backgroundColor: "#f5f5f5", padding: 16, borderRadius: 8, marginTop: 16, borderWidth: 1, borderColor: "#e0e0e0" },
   disclaimerLabel: { fontWeight: "bold", color: "#333" },
-  disclaimerText: { fontSize: 14, color: "#333", lineHeight: 20, marginBottom: 12 },
+  disclaimerText: { fontSize: 14, color: "#333", lineHeight: 20, marginBottom: 12, textAlign: "justify" },
   checkboxContainer: { flexDirection: "row", alignItems: "center", marginTop: 4 },
   checkbox: { width: 24, height: 24, borderWidth: 2, borderColor: "#2E7D32", borderRadius: 4, alignItems: "center", justifyContent: "center", marginRight: 10 },
   checkboxChecked: { backgroundColor: "#2E7D32", borderColor: "#2E7D32" },
-  checkboxLabel: { flex: 1, fontSize: 14, color: "#333" },
+  checkboxLabel: { flex: 1, fontSize: 14, color: "#333", textAlign: "justify" },
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",
