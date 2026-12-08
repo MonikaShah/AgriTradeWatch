@@ -1,0 +1,2149 @@
+diff --git a/App.tsx b/App.tsx
+index 6e90788..7c5e75c 100644
+--- a/App.tsx
++++ b/App.tsx
+@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
+ import { SafeAreaProvider } from 'react-native-safe-area-context';
+ import { GlobalProvider } from './context/global-provider';
+ import { LanguageProvider } from './context/language-provider';
++import { FodderCartProvider } from './context/fodder-cart-provider';
+ import AppNavigator from './navigation/AppNavigator';
+ 
+ export default function App() {
+@@ -10,8 +11,10 @@ export default function App() {
+         <SafeAreaProvider>
+             <LanguageProvider>
+                 <GlobalProvider>
+-                    <AppNavigator />
+-                    <StatusBar style="dark" backgroundColor="#fff" translucent={false} />
++                    <FodderCartProvider>
++                        <AppNavigator />
++                        <StatusBar style="dark" backgroundColor="#fff" translucent={false} />
++                    </FodderCartProvider>
+                 </GlobalProvider>
+             </LanguageProvider>
+         </SafeAreaProvider>
+diff --git a/app/add-fodder.tsx b/app/add-fodder.tsx
+new file mode 100644
+index 0000000..05841c1
+--- /dev/null
++++ b/app/add-fodder.tsx
+@@ -0,0 +1,318 @@
++import React, { useMemo, useState } from "react";
++import {
++  View,
++  Text,
++  TextInput,
++  ScrollView,
++  Switch,
++  TouchableOpacity,
++  Alert,
++  ActivityIndicator,
++  Platform,
++  KeyboardAvoidingView,
++} from "react-native";
++import { SafeAreaView } from "react-native-safe-area-context";
++import { Picker } from "@react-native-picker/picker";
++import DateTimePicker from "@react-native-community/datetimepicker";
++import { Ionicons } from "@expo/vector-icons";
++import { useNavigation } from "@react-navigation/native";
++
++import { useGlobal } from "@/context/global-provider";
++import { useTranslation } from "@/hooks/useTranslation";
++import { useCommodities } from "@/hooks/useCommodities";
++import { fodderService, AvailableAt, PriceBasis, NewFodderListing } from "@/services/fodder-service";
++import { sanitizeDecimalInput, parseDecimal } from "@/utils/decimalInput";
++import { FALLBACK_FODDER_CROPS } from "@/utils/fodder";
++import LocationFields, { LocationValue } from "@/components/fodder/LocationFields";
++import { fodderStyles as s, FODDER_GREEN } from "@/components/fodder/styles";
++
++const OTHER = "__other__";
++
++const toIsoDate = (d: Date) =>
++  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
++
++const AddFodder: React.FC = () => {
++  const navigation = useNavigation<any>();
++  const { t, interpolate } = useTranslation();
++  const { currentLocation } = useGlobal();
++  const { commodities } = useCommodities() as { commodities: Array<{ label: string; type?: string }> };
++
++  const fodderCrops = useMemo(() => {
++    const fromApi = commodities.filter((c) => c.type === "fodder").map((c) => c.label);
++    return fromApi.length ? fromApi : FALLBACK_FODDER_CROPS;
++  }, [commodities]);
++
++  const thisYear = new Date().getFullYear();
++  const years = [thisYear - 2, thisYear - 1, thisYear, thisYear + 1];
++
++  const [crop, setCrop] = useState("");
++  const [otherCrop, setOtherCrop] = useState("");
++  const [variety, setVariety] = useState("");
++  const [availableAt, setAvailableAt] = useState<AvailableAt>("farm");
++  const [location, setLocation] = useState<LocationValue>({ district: "", tehsil: "", village: "" });
++  const [area, setArea] = useState("");
++  const [tonnes, setTonnes] = useState("");
++  const [plantMonth, setPlantMonth] = useState<number | null>(null);
++  const [plantYear, setPlantYear] = useState<number | null>(null);
++  const [harvestDate, setHarvestDate] = useState<string | null>(null);
++  const [showDatePicker, setShowDatePicker] = useState(false);
++  const [priceBasis, setPriceBasis] = useState<PriceBasis>("tonne");
++  const [price, setPrice] = useState("");
++  const [harvesting, setHarvesting] = useState(false);
++  const [harvestingCost, setHarvestingCost] = useState("");
++  const [transport, setTransport] = useState(false);
++  const [transportCharge, setTransportCharge] = useState("");
++  const [description, setDescription] = useState("");
++  const [submitting, setSubmitting] = useState(false);
++
++  const basisWord = priceBasis === "acre" ? t.fodder.acre : t.fodder.tonne;
++
++  const segment = <T extends string>(value: T, options: Array<{ value: T; label: string }>, set: (v: T) => void) => (
++    <View style={s.segment}>
++      {options.map((o) => (
++        <TouchableOpacity
++          key={o.value}
++          style={[s.segmentBtn, value === o.value && s.segmentBtnActive]}
++          onPress={() => set(o.value)}
++        >
++          <Text style={[s.segmentText, value === o.value && s.segmentTextActive]}>{o.label}</Text>
++        </TouchableOpacity>
++      ))}
++    </View>
++  );
++
++  const handleSubmit = async () => {
++    const cropName = crop === OTHER ? otherCrop.trim() : crop;
++    const nArea = parseDecimal(area);
++    const nTonnes = parseDecimal(tonnes);
++    const nPrice = parseDecimal(price);
++
++    if (!cropName || !location.district || !location.tehsil || !location.village || !area || !tonnes || !price) {
++      Alert.alert(t.common.error, t.fodder.fillRequired);
++      return;
++    }
++    const checks: Array<[number, string]> = [
++      [nArea, t.fodder.areaAcres],
++      [nTonnes, t.fodder.expectedTonnes],
++      [nPrice, t.fodder.price],
++    ];
++    if (harvesting && harvestingCost) checks.push([parseDecimal(harvestingCost), t.fodder.harvestingCost]);
++    if (transport && transportCharge) checks.push([parseDecimal(transportCharge), t.fodder.transportCharge]);
++    for (const [n, label] of checks) {
++      if (isNaN(n) || n <= 0) {
++        Alert.alert(t.common.error, interpolate(t.fodder.validNumber, { field: label.replace(/\s*\*$/, "") }));
++        return;
++      }
++    }
++
++    const payload: NewFodderListing = {
++      crop_name: cropName,
++      variety: variety.trim(),
++      available_at: availableAt,
++      state: "Maharashtra",
++      district: location.district,
++      tehsil: location.tehsil,
++      village: location.village,
++      latitude: currentLocation ? Number(currentLocation.latitude.toFixed(6)) : null,
++      longitude: currentLocation ? Number(currentLocation.longitude.toFixed(6)) : null,
++      sugarcane_area_acres: nArea,
++      expected_tonnes: nTonnes,
++      plantation_month: plantMonth,
++      plantation_year: plantYear,
++      expected_harvest_date: harvestDate,
++      price_basis: priceBasis,
++      price: nPrice,
++      harvesting_included: harvesting,
++      harvesting_cost: harvesting && harvestingCost ? parseDecimal(harvestingCost) : null,
++      transportation_needed: transport,
++      transportation_charge_per_km: transport && transportCharge ? parseDecimal(transportCharge) : null,
++      description: description.trim(),
++    };
++
++    setSubmitting(true);
++    const res = await fodderService.createListing(payload);
++    setSubmitting(false);
++
++    if (res.success) {
++      Alert.alert(t.common.success, t.fodder.listingAdded, [
++        { text: t.common.ok, onPress: () => navigation.goBack() },
++      ]);
++    } else {
++      Alert.alert(t.common.error, res.error || t.fodder.fillRequired);
++    }
++  };
++
++  return (
++    <SafeAreaView style={s.screen} edges={["bottom"]}>
++      <KeyboardAvoidingView style={s.flex1} behavior={Platform.OS === "ios" ? "padding" : undefined}>
++        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
++          {/* Fodder details */}
++          <View style={s.card}>
++            <Text style={s.cardTitle}>{t.fodder.fodderDetails}</Text>
++
++            <View style={s.inputGroup}>
++              <Text style={s.label}>{t.fodder.cropName}</Text>
++              <View style={s.pickerBox}>
++                <Picker selectedValue={crop} onValueChange={(v) => setCrop(String(v ?? ""))} style={s.picker} dropdownIconColor="#000">
++                  <Picker.Item label={t.fodder.chooseCrop} value="" color="#666" />
++                  {fodderCrops.map((c) => (
++                    <Picker.Item key={c} label={c} value={c} color="#000" />
++                  ))}
++                  <Picker.Item label={t.fodder.otherCrop} value={OTHER} color="#000" />
++                </Picker>
++              </View>
++              {crop === OTHER && (
++                <TextInput
++                  style={[s.input, { marginTop: 8 }]}
++                  value={otherCrop}
++                  onChangeText={setOtherCrop}
++                  placeholder={t.fodder.enterCropName}
++                  placeholderTextColor="#999"
++                />
++              )}
++            </View>
++
++            <View style={s.inputGroup}>
++              <Text style={s.label}>{t.fodder.variety}</Text>
++              <TextInput style={s.input} value={variety} onChangeText={setVariety} placeholder={t.fodder.enterVariety} placeholderTextColor="#999" />
++            </View>
++
++            <View style={s.inputGroup}>
++              <Text style={s.label}>{t.fodder.availableAt}</Text>
++              {segment<AvailableAt>(availableAt, [
++                { value: "farm", label: t.fodder.availableAtFarm },
++                { value: "home", label: t.fodder.availableAtHome },
++              ], setAvailableAt)}
++            </View>
++          </View>
++
++          {/* Location */}
++          <View style={s.card}>
++            <Text style={s.cardTitle}>{t.fodder.locationTitle}</Text>
++            <View style={s.inputGroup}>
++              <Text style={s.label}>{t.fodder.state}</Text>
++              <TextInput style={[s.input, { backgroundColor: "#f3f3f3" }]} value="Maharashtra" editable={false} />
++            </View>
++            <LocationFields value={location} onChange={setLocation} />
++            <Text style={s.label}>{t.fodder.gpsLocation}</Text>
++            <Text style={s.muted}>
++              {currentLocation
++                ? `📍 ${currentLocation.latitude.toFixed(5)}, ${currentLocation.longitude.toFixed(5)}`
++                : t.fodder.locationNotAvailable}
++            </Text>
++          </View>
++
++          {/* Crop & quantity */}
++          <View style={s.card}>
++            <Text style={s.cardTitle}>{t.fodder.cropDetailsTitle}</Text>
++            <View style={s.row}>
++              <View style={[s.inputGroup, s.flex1]}>
++                <Text style={s.label}>{t.fodder.areaAcres}</Text>
++                <TextInput style={s.input} value={area} onChangeText={(v) => setArea(sanitizeDecimalInput(v))} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor="#999" />
++              </View>
++              <View style={[s.inputGroup, s.flex1]}>
++                <Text style={s.label}>{t.fodder.expectedTonnes}</Text>
++                <TextInput style={s.input} value={tonnes} onChangeText={(v) => setTonnes(sanitizeDecimalInput(v))} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor="#999" />
++              </View>
++            </View>
++
++            <View style={s.row}>
++              <View style={[s.inputGroup, s.flex1]}>
++                <Text style={s.label}>{t.fodder.plantationMonth}</Text>
++                <View style={s.pickerBox}>
++                  <Picker selectedValue={plantMonth} onValueChange={(v) => setPlantMonth(v ? Number(v) : null)} style={s.picker} dropdownIconColor="#000">
++                    <Picker.Item label={t.fodder.chooseMonth} value={null} color="#666" />
++                    {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
++                      <Picker.Item key={m} label={String(m).padStart(2, "0")} value={m} color="#000" />
++                    ))}
++                  </Picker>
++                </View>
++              </View>
++              <View style={[s.inputGroup, s.flex1]}>
++                <Text style={s.label}>{t.fodder.plantationYear}</Text>
++                <View style={s.pickerBox}>
++                  <Picker selectedValue={plantYear} onValueChange={(v) => setPlantYear(v ? Number(v) : null)} style={s.picker} dropdownIconColor="#000">
++                    <Picker.Item label={t.fodder.chooseYear} value={null} color="#666" />
++                    {years.map((y) => (
++                      <Picker.Item key={y} label={String(y)} value={y} color="#000" />
++                    ))}
++                  </Picker>
++                </View>
++              </View>
++            </View>
++
++            <View style={s.inputGroup}>
++              <Text style={s.label}>{t.fodder.expectedHarvestDate}</Text>
++              <TouchableOpacity style={[s.input, { flexDirection: "row", alignItems: "center", gap: 8 }]} onPress={() => setShowDatePicker(true)}>
++                <Ionicons name="calendar" size={18} color={FODDER_GREEN} />
++                <Text style={{ color: harvestDate ? "#000" : "#999" }}>{harvestDate || t.fodder.selectDate}</Text>
++              </TouchableOpacity>
++              {showDatePicker && (
++                <DateTimePicker
++                  value={harvestDate ? new Date(harvestDate) : new Date()}
++                  mode="date"
++                  display="default"
++                  minimumDate={new Date()}
++                  onChange={(e, date) => {
++                    setShowDatePicker(Platform.OS === "ios");
++                    if (e.type === "set" && date) setHarvestDate(toIsoDate(date));
++                  }}
++                />
++              )}
++            </View>
++          </View>
++
++          {/* Price & services */}
++          <View style={s.card}>
++            <Text style={s.cardTitle}>{t.fodder.priceTitle}</Text>
++            <View style={s.inputGroup}>
++              <Text style={s.label}>{t.fodder.priceBasis}</Text>
++              {segment<PriceBasis>(priceBasis, [
++                { value: "tonne", label: t.fodder.tonne },
++                { value: "acre", label: t.fodder.acre },
++              ], setPriceBasis)}
++            </View>
++            <View style={s.inputGroup}>
++              <Text style={s.label}>{t.fodder.price}</Text>
++              <TextInput style={s.input} value={price} onChangeText={(v) => setPrice(sanitizeDecimalInput(v))} keyboardType="decimal-pad" placeholder={t.fodder.enterPrice} placeholderTextColor="#999" />
++            </View>
++
++            <View style={s.switchRow}>
++              <Text style={s.switchLabel}>{t.fodder.harvestingIncluded}</Text>
++              <Switch value={harvesting} onValueChange={setHarvesting} trackColor={{ true: FODDER_GREEN, false: "#ccc" }} />
++            </View>
++            {harvesting && (
++              <View style={s.inputGroup}>
++                <Text style={s.label}>{interpolate(t.fodder.harvestingCost, { basis: basisWord })}</Text>
++                <TextInput style={s.input} value={harvestingCost} onChangeText={(v) => setHarvestingCost(sanitizeDecimalInput(v))} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor="#999" />
++              </View>
++            )}
++
++            <View style={s.switchRow}>
++              <Text style={s.switchLabel}>{t.fodder.transportationNeeded}</Text>
++              <Switch value={transport} onValueChange={setTransport} trackColor={{ true: FODDER_GREEN, false: "#ccc" }} />
++            </View>
++            {transport && (
++              <View style={s.inputGroup}>
++                <Text style={s.label}>{t.fodder.transportCharge}</Text>
++                <TextInput style={s.input} value={transportCharge} onChangeText={(v) => setTransportCharge(sanitizeDecimalInput(v))} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor="#999" />
++              </View>
++            )}
++
++            <View style={s.inputGroup}>
++              <Text style={s.label}>{t.fodder.description}</Text>
++              <TextInput style={[s.input, s.multiline]} value={description} onChangeText={setDescription} placeholder={t.fodder.enterDescription} placeholderTextColor="#999" multiline />
++            </View>
++          </View>
++
++          <TouchableOpacity style={[s.primaryBtn, submitting && s.primaryBtnDisabled]} onPress={handleSubmit} disabled={submitting}>
++            {submitting ? <ActivityIndicator color="#fff" /> : <Ionicons name="leaf" size={20} color="#fff" />}
++            <Text style={s.primaryBtnText}>{t.fodder.submitListing}</Text>
++          </TouchableOpacity>
++        </ScrollView>
++      </KeyboardAvoidingView>
++    </SafeAreaView>
++  );
++};
++
++export default AddFodder;
+diff --git a/app/digital-thela.tsx b/app/digital-thela.tsx
+index d99d2b5..6788c6a 100644
+--- a/app/digital-thela.tsx
++++ b/app/digital-thela.tsx
+@@ -19,6 +19,8 @@ import { produceService } from "@/services";
+ import { useTranslation } from "@/hooks/useTranslation";
+ import { useGlobal } from "@/context/global-provider";
+ import DigitalThelaMap from "@/components/map/DigitalThelaMap";
++import FodderMarket from "@/components/fodder/FodderMarket";
++import { useCommodities } from "@/hooks/useCommodities";
+ 
+ // Types
+ interface DTEntry {
+@@ -37,6 +39,8 @@ interface DTEntry {
+   description_voice?: string;
+ }
+ 
++type Category = "all" | "vegetable" | "fruit" | "other" | "fodder";
++
+ interface UserLocation {
+   latitude: number;
+   longitude: number;
+@@ -48,6 +52,46 @@ const styles = StyleSheet.create({
+     flex: 1,
+     backgroundColor: "#f8fffe"
+   },
++  categoryBar: {
++    flexGrow: 0,
++    marginTop: 8,
++    marginBottom: 30,
++  },
++  categoryBarCompact: {
++    marginBottom: 4,
++  },
++  categoryBarContent: {
++    paddingHorizontal: 16,
++    gap: 8,
++  },
++  categoryChip: {
++    paddingHorizontal: 14,
++    paddingVertical: 8,
++    borderRadius: 20,
++    borderWidth: 1,
++    borderColor: "#9C27B0",
++    backgroundColor: "#fff",
++  },
++  categoryChipActive: {
++    backgroundColor: "#9C27B0",
++  },
++  categoryChipFodder: {
++    borderColor: "#2E7D32",
++  },
++  categoryChipFodderActive: {
++    backgroundColor: "#2E7D32",
++  },
++  categoryChipText: {
++    fontSize: 14,
++    fontWeight: "600",
++    color: "#7B1FA2",
++  },
++  categoryChipTextFodder: {
++    color: "#2E7D32",
++  },
++  categoryChipTextActive: {
++    color: "#fff",
++  },
+   pickerContainer: {
+     marginHorizontal: 16,
+     marginBottom: 12,
+@@ -220,7 +264,10 @@ const DigitalThela: React.FC = () => {
+   const [selectedCommodity, setSelectedCommodity] = useState<string | null>(null);
+   const [loading, setLoading] = useState<boolean>(true);
+   const [error, setError] = useState<string | null>(null);
+-  const [commodities, setCommodities] = useState<string[]>([]);
++  const [category, setCategory] = useState<Category>("all");
++  const { commodities: commodityTypes } = useCommodities() as {
++    commodities: Array<{ value: string; type?: string }>;
++  };
+ 
+   // Auto-reload data and handle Android hardware back button when screen is focused
+   useFocusEffect(
+@@ -253,22 +300,6 @@ const DigitalThela: React.FC = () => {
+ 
+       if (response.success && response.data) {
+         setAllEntries(response.data);
+-
+-        // Extract unique commodities from the data
+-        const uniqueCommodities = Array.from(
+-          new Set<string>(
+-            response.data.map((entry: DTEntry) => entry.sale_commodity)
+-          )
+-        ).sort();
+-
+-        setCommodities(uniqueCommodities);
+-
+-        // Set the first commodity as default if not already set
+-        const firstCommodity = uniqueCommodities[0];
+-
+-        if (firstCommodity && !selectedCommodity) {
+-          setSelectedCommodity(firstCommodity);
+-        }
+       } else {
+         setError(response.error || "Failed to fetch entries");
+         setAllEntries([]);
+@@ -311,15 +342,124 @@ const DigitalThela: React.FC = () => {
+     });
+   }, [navigation]);
+ 
++  // Commodity type (vegetable / fruit / pulse / fodder) from the commodities API
++  const typeOf = useCallback(
++    (commodity: string): Category => {
++      const value = (commodity || "").replace(/\s*\([^)]*\)/g, "").trim().toLowerCase();
++      const type = commodityTypes.find((c) => c.value === value)?.type;
++      return type === "vegetable" || type === "fruit" || type === "fodder" ? type : "other";
++    },
++    [commodityTypes]
++  );
++
++  // Entries in the selected category
++  const categoryEntries = useMemo(
++    () => (category === "all" ? allEntries : allEntries.filter((e) => typeOf(e.sale_commodity) === category)),
++    [allEntries, category, typeOf]
++  );
++
++  // Unique commodities in the selected category
++  const commodities = useMemo(
++    () => Array.from(new Set<string>(categoryEntries.map((e) => e.sale_commodity))).sort(),
++    [categoryEntries]
++  );
++
+   // Filter entries based on selected commodity
+   const filteredEntries = useMemo(() => {
+     if (!selectedCommodity) {
+-      return allEntries;
++      return categoryEntries;
+     }
+-    return allEntries.filter(
++    return categoryEntries.filter(
+       (entry) => entry.sale_commodity.toLowerCase() === selectedCommodity.toLowerCase()
+     );
+-  }, [allEntries, selectedCommodity]);
++  }, [categoryEntries, selectedCommodity]);
++
++  const handleCategoryChange = useCallback((next: Category) => {
++    setCategory(next);
++    setSelectedCommodity(null);
++  }, []);
++
++  const openFodderCart = useCallback(() => {
++    navigation.navigate("fodder-cart" as never);
++  }, [navigation]);
++
++  const handleAddFodder = useCallback(() => {
++    if (navigatingRef.current) return;
++    navigatingRef.current = true;
++    requestAnimationFrame(() => {
++      navigation.navigate("add-fodder" as never);
++      setTimeout(() => {
++        navigatingRef.current = false;
++      }, 1000);
++    });
++  }, [navigation]);
++
++  const categories: Array<{ key: Category; label: string }> = [
++    { key: "all", label: t.fodder.categoryAll },
++    { key: "vegetable", label: t.fodder.categoryVegetables },
++    { key: "fruit", label: t.fodder.categoryFruits },
++    { key: "other", label: t.fodder.categoryOther },
++    { key: "fodder", label: t.fodder.categoryFodder },
++  ];
++
++  const renderCategoryBar = (compact = false) => (
++    <ScrollView
++      horizontal
++      showsHorizontalScrollIndicator={false}
++      style={[styles.categoryBar, compact && styles.categoryBarCompact]}
++      contentContainerStyle={styles.categoryBarContent}
++    >
++      {categories.map(({ key, label }) => {
++        const active = category === key;
++        const isFodder = key === "fodder";
++        return (
++          <TouchableOpacity
++            key={key}
++            onPress={() => handleCategoryChange(key)}
++            style={[
++              styles.categoryChip,
++              isFodder && styles.categoryChipFodder,
++              active && (isFodder ? styles.categoryChipFodderActive : styles.categoryChipActive),
++            ]}
++          >
++            <Text
++              style={[
++                styles.categoryChipText,
++                isFodder && styles.categoryChipTextFodder,
++                active && styles.categoryChipTextActive,
++              ]}
++            >
++              {isFodder ? "🌾 " : ""}
++              {label}
++            </Text>
++          </TouchableOpacity>
++        );
++      })}
++    </ScrollView>
++  );
++
++  if (category === "fodder") {
++    return (
++      <SafeAreaView style={styles.container}>
++        {renderCategoryBar(true)}
++        <FodderMarket onOpenCart={openFodderCart} />
++        {canAddProduce && (
++          <View style={styles.fabContainer} collapsable={false}>
++            <TouchableOpacity
++              onPress={handleAddFodder}
++              activeOpacity={0.7}
++              delayPressIn={0}
++              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
++            >
++              <LinearGradient colors={["#2E7D32", "#1B5E20"]} style={styles.fabButton}>
++                <Ionicons name="add" size={32} color="#fff" />
++              </LinearGradient>
++            </TouchableOpacity>
++          </View>
++        )}
++      </SafeAreaView>
++    );
++  }
+ 
+   if (loading) {
+     return (
+@@ -337,6 +477,7 @@ const DigitalThela: React.FC = () => {
+   if (error) {
+     return (
+       <SafeAreaView style={styles.container}>
++        {renderCategoryBar(true)}
+         <View style={styles.errorContainer}>
+           <Ionicons name="alert-circle" size={64} color="#ff6b6b" />
+           <Text style={styles.errorText}>{error}</Text>
+@@ -352,6 +493,8 @@ const DigitalThela: React.FC = () => {
+ 
+   return (
+     <SafeAreaView style={styles.container}>
++      {renderCategoryBar()}
++
+       {/* Commodity Picker */}
+       {commodities.length > 0 && (
+         <View style={styles.pickerContainer}>
+diff --git a/app/fodder-cart.tsx b/app/fodder-cart.tsx
+new file mode 100644
+index 0000000..ddf5119
+--- /dev/null
++++ b/app/fodder-cart.tsx
+@@ -0,0 +1,323 @@
++import React, { useMemo, useState } from "react";
++import {
++  View,
++  Text,
++  TextInput,
++  ScrollView,
++  Switch,
++  TouchableOpacity,
++  Alert,
++  ActivityIndicator,
++  Platform,
++  KeyboardAvoidingView,
++  StyleSheet,
++} from "react-native";
++import { SafeAreaView } from "react-native-safe-area-context";
++import { Ionicons } from "@expo/vector-icons";
++import { useNavigation } from "@react-navigation/native";
++
++import { useGlobal } from "@/context/global-provider";
++import { useFodderCart, FodderCartItem } from "@/context/fodder-cart-provider";
++import { useTranslation } from "@/hooks/useTranslation";
++import { fodderService } from "@/services/fodder-service";
++import { sanitizeDecimalInput, parseDecimal } from "@/utils/decimalInput";
++import { estimateFodderOrder, formatRupees, maxQuantity, FodderEstimate } from "@/utils/fodder";
++import LocationFields, { LocationValue } from "@/components/fodder/LocationFields";
++import { fodderStyles as s, FODDER_GREEN, FODDER_GREEN_DARK } from "@/components/fodder/styles";
++
++type Step = "cart" | "review";
++
++const FodderCart: React.FC = () => {
++  const navigation = useNavigation<any>();
++  const { t, interpolate } = useTranslation();
++  const { currentLocation, mainUser } = useGlobal();
++  const { items, updateItem, removeFromCart, clearCart } = useFodderCart();
++
++  const [step, setStep] = useState<Step>("cart");
++  const [destination, setDestination] = useState<LocationValue>({ district: "", tehsil: "", village: "" });
++  const [phone, setPhone] = useState<string>((mainUser as { mobile?: string } | null)?.mobile ?? "");
++  const [message, setMessage] = useState("");
++  const [placing, setPlacing] = useState(false);
++
++  const destCoords = currentLocation
++    ? { latitude: currentLocation.latitude, longitude: currentLocation.longitude }
++    : null;
++
++  const estimates = useMemo(() => {
++    const map = new Map<number, FodderEstimate>();
++    items.forEach((i) =>
++      map.set(
++        i.listing.id,
++        estimateFodderOrder(i.listing, parseDecimal(i.quantity), i.harvestingRequired, i.transportationRequired, destCoords)
++      )
++    );
++    return map;
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [items, currentLocation?.latitude, currentLocation?.longitude]);
++
++  const grandTotal = items.reduce((sum, i) => sum + (estimates.get(i.listing.id)?.total ?? 0), 0);
++
++  const unitLabel = (i: FodderCartItem) => (i.listing.price_basis === "acre" ? t.fodder.acres : t.fodder.tonnes);
++
++  const validate = (): boolean => {
++    for (const i of items) {
++      const q = parseDecimal(i.quantity);
++      if (isNaN(q) || q <= 0) {
++        Alert.alert(t.common.error, interpolate(t.fodder.enterQuantityFor, { crop: i.listing.crop_name }));
++        return false;
++      }
++      const max = maxQuantity(i.listing);
++      if (max > 0 && q > max) {
++        Alert.alert(
++          t.common.error,
++          interpolate(t.fodder.quantityTooHigh, { crop: i.listing.crop_name, max: `${max} ${unitLabel(i)}` })
++        );
++        return false;
++      }
++    }
++    if (!destination.district || !destination.tehsil || !destination.village) {
++      Alert.alert(t.common.error, t.fodder.enterDelivery);
++      return false;
++    }
++    if (phone.replace(/\D/g, "").length < 10) {
++      Alert.alert(t.common.error, t.fodder.enterValidPhone);
++      return false;
++    }
++    return true;
++  };
++
++  const placeOrder = async () => {
++    setPlacing(true);
++    const failed: string[] = [];
++    const placedIds: number[] = [];
++    for (const i of items) {
++      const q = parseDecimal(i.quantity);
++      const res = await fodderService.placeOrder({
++        listing: i.listing.id,
++        destination_state: "Maharashtra",
++        destination_district: destination.district,
++        destination_tehsil: destination.tehsil,
++        destination_village: destination.village,
++        destination_latitude: destCoords ? Number(destCoords.latitude.toFixed(6)) : null,
++        destination_longitude: destCoords ? Number(destCoords.longitude.toFixed(6)) : null,
++        requested_tonnes: i.listing.price_basis === "tonne" ? q : null,
++        requested_acres: i.listing.price_basis === "acre" ? q : null,
++        harvesting_required: i.harvestingRequired && i.listing.harvesting_included,
++        transportation_required: i.transportationRequired && i.listing.transportation_needed,
++        buyer_message: message.trim(),
++        buyer_phone: phone.replace(/\D/g, "").slice(-10),
++      });
++      if (res.success) placedIds.push(i.listing.id);
++      else failed.push(`${i.listing.crop_name} (${res.error})`);
++    }
++    setPlacing(false);
++
++    if (failed.length === 0) {
++      clearCart();
++      Alert.alert(t.fodder.orderPlaced, t.fodder.orderPlacedMessage, [
++        { text: t.common.ok, onPress: () => navigation.goBack() },
++      ]);
++    } else {
++      placedIds.forEach(removeFromCart);
++      setStep("cart");
++      Alert.alert(t.fodder.orderPartlyFailed, interpolate(t.fodder.orderFailedFor, { items: failed.join(", ") }));
++    }
++  };
++
++  if (items.length === 0) {
++    return (
++      <SafeAreaView style={s.screen} edges={["bottom"]}>
++        <View style={s.empty}>
++          <Ionicons name="cart-outline" size={64} color="#ccc" />
++          <Text style={s.emptyText}>{t.fodder.cartEmpty}</Text>
++          <TouchableOpacity style={[s.secondaryBtn, styles.browse]} onPress={() => navigation.goBack()}>
++            <Text style={s.secondaryBtnText}>{t.fodder.browseFodder}</Text>
++          </TouchableOpacity>
++        </View>
++      </SafeAreaView>
++    );
++  }
++
++  const estimateLines = (i: FodderCartItem) => {
++    const e = estimates.get(i.listing.id);
++    if (!e) return null;
++    return (
++      <View style={styles.estimate}>
++        <View style={s.lineRow}>
++          <Text style={s.lineLabel}>
++            {t.fodder.basePrice} ({i.quantity || 0} {unitLabel(i)})
++          </Text>
++          <Text style={s.lineValue}>{formatRupees(e.base)}</Text>
++        </View>
++        {e.harvesting > 0 && (
++          <View style={s.lineRow}>
++            <Text style={s.lineLabel}>{t.fodder.harvestingCharge}</Text>
++            <Text style={s.lineValue}>{formatRupees(e.harvesting)}</Text>
++          </View>
++        )}
++        {e.transport > 0 && (
++          <View style={s.lineRow}>
++            <Text style={s.lineLabel}>{interpolate(t.fodder.transportLine, { km: e.distance ?? 0 })}</Text>
++            <Text style={s.lineValue}>{formatRupees(e.transport)}</Text>
++          </View>
++        )}
++        <View style={s.totalRow}>
++          <Text style={s.totalLabel}>{t.fodder.estimatedTotal}</Text>
++          <Text style={s.totalValue}>{formatRupees(e.total)}</Text>
++        </View>
++      </View>
++    );
++  };
++
++  const itemHeader = (i: FodderCartItem) => (
++    <View style={styles.itemHeader}>
++      <View style={s.flex1}>
++        <Text style={styles.itemTitle}>
++          🌾 {i.listing.crop_name}
++          {i.listing.variety ? ` · ${i.listing.variety}` : ""}
++        </Text>
++        <Text style={s.muted}>
++          {i.listing.seller_name ? `${t.fodder.seller}: ${i.listing.seller_name} · ` : ""}
++          {[i.listing.village, i.listing.district].filter(Boolean).join(", ")}
++        </Text>
++        <Text style={s.muted}>
++          {formatRupees(Number(i.listing.price))} {i.listing.price_basis === "acre" ? t.fodder.perAcre : t.fodder.perTonne}
++        </Text>
++      </View>
++    </View>
++  );
++
++  // ---------- Review step ----------
++  if (step === "review") {
++    return (
++      <SafeAreaView style={s.screen} edges={["bottom"]}>
++        <ScrollView contentContainerStyle={s.scroll}>
++          <Text style={styles.stepTitle}>{t.fodder.reviewTitle}</Text>
++          {items.map((i) => (
++            <View key={i.listing.id} style={s.card}>
++              {itemHeader(i)}
++              {i.harvestingRequired && i.listing.harvesting_included && <Text style={styles.flag}>✂️ {t.fodder.needHarvesting}</Text>}
++              {i.transportationRequired && i.listing.transportation_needed && <Text style={styles.flag}>🚚 {t.fodder.needTransport}</Text>}
++              {estimateLines(i)}
++            </View>
++          ))}
++
++          <View style={s.card}>
++            <Text style={s.cardTitle}>{t.fodder.deliveryLocation}</Text>
++            <Text style={s.lineValue}>
++              {destination.village}, {destination.tehsil}, {destination.district}, Maharashtra
++            </Text>
++            <Text style={[s.muted, styles.gap]}>📞 {phone}</Text>
++            {message ? <Text style={[s.muted, styles.gap]}>💬 {message}</Text> : null}
++          </View>
++
++          <View style={s.card}>
++            <View style={styles.grand}>
++              <Text style={s.totalLabel}>{t.fodder.grandTotal}</Text>
++              <Text style={s.totalValue}>{formatRupees(grandTotal)}</Text>
++            </View>
++            <Text style={s.hint}>{t.fodder.estimateNote}</Text>
++          </View>
++
++          <View style={s.row}>
++            <TouchableOpacity style={[s.secondaryBtn, s.flex1]} onPress={() => setStep("cart")} disabled={placing}>
++              <Text style={s.secondaryBtnText}>{t.fodder.editOrder}</Text>
++            </TouchableOpacity>
++            <TouchableOpacity style={[s.primaryBtn, s.flex1, placing && s.primaryBtnDisabled]} onPress={placeOrder} disabled={placing}>
++              {placing ? <ActivityIndicator color="#fff" /> : <Ionicons name="checkmark-circle" size={20} color="#fff" />}
++              <Text style={s.primaryBtnText}>{placing ? t.fodder.placingOrder : t.fodder.placeOrder}</Text>
++            </TouchableOpacity>
++          </View>
++        </ScrollView>
++      </SafeAreaView>
++    );
++  }
++
++  // ---------- Cart step ----------
++  return (
++    <SafeAreaView style={s.screen} edges={["bottom"]}>
++      <KeyboardAvoidingView style={s.flex1} behavior={Platform.OS === "ios" ? "padding" : undefined}>
++        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
++          {items.map((i) => {
++            const max = maxQuantity(i.listing);
++            return (
++              <View key={i.listing.id} style={s.card}>
++                {itemHeader(i)}
++                <View style={s.inputGroup}>
++                  <Text style={s.label}>{i.listing.price_basis === "acre" ? t.fodder.quantityAcres : t.fodder.quantityTonnes}</Text>
++                  <TextInput
++                    style={s.input}
++                    value={i.quantity}
++                    onChangeText={(v) => updateItem(i.listing.id, { quantity: sanitizeDecimalInput(v) })}
++                    keyboardType="decimal-pad"
++                    placeholder="0.00"
++                    placeholderTextColor="#999"
++                  />
++                  {max > 0 && <Text style={s.hint}>{interpolate(t.fodder.maxAvailable, { value: `${max} ${unitLabel(i)}` })}</Text>}
++                </View>
++                {i.listing.harvesting_included && (
++                  <View style={s.switchRow}>
++                    <Text style={s.switchLabel}>{t.fodder.needHarvesting}</Text>
++                    <Switch
++                      value={i.harvestingRequired}
++                      onValueChange={(v) => updateItem(i.listing.id, { harvestingRequired: v })}
++                      trackColor={{ true: FODDER_GREEN, false: "#ccc" }}
++                    />
++                  </View>
++                )}
++                {i.listing.transportation_needed && (
++                  <View style={s.switchRow}>
++                    <Text style={s.switchLabel}>{t.fodder.needTransport}</Text>
++                    <Switch
++                      value={i.transportationRequired}
++                      onValueChange={(v) => updateItem(i.listing.id, { transportationRequired: v })}
++                      trackColor={{ true: FODDER_GREEN, false: "#ccc" }}
++                    />
++                  </View>
++                )}
++                {estimateLines(i)}
++                <TouchableOpacity style={styles.remove} onPress={() => removeFromCart(i.listing.id)}>
++                  <Ionicons name="trash-outline" size={16} color="#E63946" />
++                  <Text style={styles.removeText}>{t.fodder.remove}</Text>
++                </TouchableOpacity>
++              </View>
++            );
++          })}
++
++          <View style={s.card}>
++            <Text style={s.cardTitle}>{t.fodder.deliveryLocation}</Text>
++            <LocationFields value={destination} onChange={setDestination} />
++            <View style={s.inputGroup}>
++              <Text style={s.label}>{t.fodder.phone}</Text>
++              <TextInput style={s.input} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder={t.fodder.enterPhone} placeholderTextColor="#999" maxLength={13} />
++            </View>
++            <View style={s.inputGroup}>
++              <Text style={s.label}>{t.fodder.message}</Text>
++              <TextInput style={[s.input, s.multiline]} value={message} onChangeText={setMessage} placeholder={t.fodder.enterMessage} placeholderTextColor="#999" multiline />
++            </View>
++          </View>
++
++          <TouchableOpacity style={s.primaryBtn} onPress={() => validate() && setStep("review")}>
++            <Ionicons name="document-text" size={20} color="#fff" />
++            <Text style={s.primaryBtnText}>{t.fodder.reviewOrder}</Text>
++          </TouchableOpacity>
++        </ScrollView>
++      </KeyboardAvoidingView>
++    </SafeAreaView>
++  );
++};
++
++const styles = StyleSheet.create({
++  browse: { marginTop: 16, paddingHorizontal: 24 },
++  stepTitle: { fontSize: 18, fontWeight: "700", color: FODDER_GREEN_DARK, marginBottom: 12 },
++  itemHeader: { flexDirection: "row", marginBottom: 10 },
++  itemTitle: { fontSize: 16, fontWeight: "700", color: "#222", marginBottom: 2 },
++  estimate: { backgroundColor: "#fafafa", borderRadius: 8, padding: 10, marginTop: 4 },
++  flag: { fontSize: 13, color: FODDER_GREEN_DARK, marginBottom: 4 },
++  remove: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", marginTop: 10 },
++  removeText: { color: "#E63946", fontWeight: "600" },
++  gap: { marginTop: 6 },
++  grand: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 },
++});
++
++export default FodderCart;
+diff --git a/components/fodder/FodderMarket.tsx b/components/fodder/FodderMarket.tsx
+new file mode 100644
+index 0000000..4bea94f
+--- /dev/null
++++ b/components/fodder/FodderMarket.tsx
+@@ -0,0 +1,234 @@
++import React, { useCallback, useState } from "react";
++import {
++  View,
++  Text,
++  FlatList,
++  TouchableOpacity,
++  ActivityIndicator,
++  RefreshControl,
++  StyleSheet,
++} from "react-native";
++import { Ionicons } from "@expo/vector-icons";
++import { useFocusEffect } from "@react-navigation/native";
++import { fodderService, FodderListing, toNumber } from "@/services/fodder-service";
++import { useFodderCart } from "@/context/fodder-cart-provider";
++import { useGlobal } from "@/context/global-provider";
++import { useTranslation } from "@/hooks/useTranslation";
++import { formatRupees } from "@/utils/fodder";
++import { fodderStyles as s, FODDER_GREEN, FODDER_GREEN_DARK, FODDER_LIGHT } from "./styles";
++
++interface Props {
++  onOpenCart: () => void;
++}
++
++const FodderMarket: React.FC<Props> = ({ onOpenCart }) => {
++  const { t, interpolate } = useTranslation();
++  const { addToCart, isInCart, count } = useFodderCart();
++  const { mainUser } = useGlobal();
++  const [listings, setListings] = useState<FodderListing[]>([]);
++  const [loading, setLoading] = useState(true);
++  const [refreshing, setRefreshing] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++
++  const load = useCallback(async (isRefresh = false) => {
++    if (isRefresh) setRefreshing(true);
++    else setLoading(true);
++    setError(null);
++    const res = await fodderService.getListings();
++    if (res.success) setListings((res.data ?? []).filter((l) => l.is_active !== false));
++    else setError(res.error ?? "Error");
++    setLoading(false);
++    setRefreshing(false);
++  }, []);
++
++  useFocusEffect(
++    useCallback(() => {
++      load();
++    }, [load])
++  );
++
++  const renderItem = ({ item }: { item: FodderListing }) => {
++    const basisLabel = item.price_basis === "acre" ? t.fodder.perAcre : t.fodder.perTonne;
++    const inCart = isInCart(item.id);
++    const isOwn = item.is_own ?? (!!mainUser?.id && String(item.seller_id) === String(mainUser.id));
++    const area = toNumber(item.sugarcane_area_acres);
++    const place = [item.village, item.tehsil, item.district].filter(Boolean).join(", ");
++    return (
++      <View style={styles.card}>
++        <View style={styles.cardHeader}>
++          <View style={s.flex1}>
++            <Text style={styles.crop}>
++              🌾 {item.crop_name}
++              {item.variety ? ` · ${item.variety}` : ""}
++            </Text>
++            {item.seller_name ? (
++              <Text style={s.muted}>
++                {t.fodder.seller}: {item.seller_name}
++              </Text>
++            ) : null}
++          </View>
++          <View style={styles.priceBox}>
++            <Text style={styles.price}>{formatRupees(toNumber(item.price))}</Text>
++            <Text style={styles.priceBasis}>{basisLabel}</Text>
++          </View>
++        </View>
++
++        <Text style={styles.meta}>
++          📍 {place || "-"} ({item.available_at === "home" ? t.fodder.availableAtHome : t.fodder.availableAtFarm})
++        </Text>
++        <Text style={styles.meta}>
++          {area ? `📐 ${area} ${t.fodder.acres} · ` : ""}⚖️ {toNumber(item.expected_tonnes)} {t.fodder.tonnes}
++        </Text>
++        {item.expected_harvest_date ? (
++          <Text style={styles.meta}>
++            🗓️ {interpolate(t.fodder.harvestOn, { date: item.expected_harvest_date })}
++          </Text>
++        ) : null}
++
++        <View style={styles.tags}>
++          {item.harvesting_included ? (
++            <Text style={styles.tag}>
++              ✂️ {t.fodder.harvestingAvailable}
++              {toNumber(item.harvesting_cost) ? ` · ${formatRupees(toNumber(item.harvesting_cost))} ${basisLabel}` : ""}
++            </Text>
++          ) : null}
++          {item.transportation_needed ? (
++            <Text style={styles.tag}>
++              🚚 {t.fodder.transportAvailable}
++              {toNumber(item.transportation_charge_per_km)
++                ? ` · ${formatRupees(toNumber(item.transportation_charge_per_km))}/${t.fodder.km}`
++                : ""}
++            </Text>
++          ) : null}
++        </View>
++
++        {item.description ? <Text style={styles.desc}>{item.description}</Text> : null}
++
++        {isOwn ? (
++          <Text style={[s.muted, styles.own]}>{t.fodder.ownListing}</Text>
++        ) : (
++          <TouchableOpacity
++            style={[styles.cartBtn, inCart && styles.cartBtnDone]}
++            onPress={() => (inCart ? onOpenCart() : addToCart(item))}
++            activeOpacity={0.8}
++          >
++            <Ionicons name={inCart ? "checkmark-circle" : "cart"} size={18} color={inCart ? FODDER_GREEN : "#fff"} />
++            <Text style={[styles.cartBtnText, inCart && styles.cartBtnTextDone]}>
++              {inCart ? t.fodder.inCart : t.fodder.addToCart}
++            </Text>
++          </TouchableOpacity>
++        )}
++      </View>
++    );
++  };
++
++  if (loading) {
++    return (
++      <View style={s.empty}>
++        <ActivityIndicator size="large" color={FODDER_GREEN} />
++        <Text style={s.emptyText}>{t.fodder.loadingListings}</Text>
++      </View>
++    );
++  }
++
++  if (error) {
++    return (
++      <View style={s.empty}>
++        <Ionicons name="alert-circle" size={56} color="#ff6b6b" />
++        <Text style={s.emptyText}>{error}</Text>
++        <TouchableOpacity style={[s.secondaryBtn, styles.retry]} onPress={() => load()}>
++          <Text style={s.secondaryBtnText}>{t.common.retry}</Text>
++        </TouchableOpacity>
++      </View>
++    );
++  }
++
++  return (
++    <View style={s.flex1}>
++      <View style={styles.topBar}>
++        <Text style={styles.topTitle}>{interpolate(t.fodder.listingsCount, { count: listings.length })}</Text>
++        <TouchableOpacity style={styles.viewCart} onPress={onOpenCart}>
++          <Ionicons name="cart" size={18} color="#fff" />
++          <Text style={styles.viewCartText}>{interpolate(t.fodder.viewCart, { count })}</Text>
++        </TouchableOpacity>
++      </View>
++      <FlatList
++        data={listings}
++        keyExtractor={(item) => String(item.id)}
++        renderItem={renderItem}
++        contentContainerStyle={styles.list}
++        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} colors={[FODDER_GREEN]} />}
++        ListEmptyComponent={
++          <View style={s.empty}>
++            <Ionicons name="leaf-outline" size={56} color="#ccc" />
++            <Text style={s.emptyText}>{t.fodder.noListings}</Text>
++          </View>
++        }
++      />
++    </View>
++  );
++};
++
++const styles = StyleSheet.create({
++  topBar: {
++    flexDirection: "row",
++    alignItems: "center",
++    justifyContent: "space-between",
++    paddingHorizontal: 16,
++    paddingVertical: 8,
++  },
++  topTitle: { fontSize: 15, fontWeight: "700", color: FODDER_GREEN_DARK },
++  viewCart: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 6,
++    backgroundColor: FODDER_GREEN,
++    paddingHorizontal: 12,
++    paddingVertical: 8,
++    borderRadius: 20,
++  },
++  viewCartText: { color: "#fff", fontWeight: "700" },
++  list: { paddingHorizontal: 16, paddingBottom: 120 },
++  card: {
++    backgroundColor: "#fff",
++    borderRadius: 12,
++    padding: 14,
++    marginBottom: 12,
++    borderWidth: 1,
++    borderColor: "#e0e0e0",
++  },
++  cardHeader: { flexDirection: "row", alignItems: "flex-start", marginBottom: 6 },
++  crop: { fontSize: 16, fontWeight: "700", color: "#222" },
++  priceBox: { alignItems: "flex-end" },
++  price: { fontSize: 17, fontWeight: "700", color: FODDER_GREEN_DARK },
++  priceBasis: { fontSize: 12, color: "#666" },
++  meta: { fontSize: 13, color: "#444", marginTop: 3 },
++  tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
++  tag: {
++    fontSize: 12,
++    color: FODDER_GREEN_DARK,
++    backgroundColor: FODDER_LIGHT,
++    paddingHorizontal: 8,
++    paddingVertical: 4,
++    borderRadius: 12,
++    overflow: "hidden",
++  },
++  desc: { fontSize: 13, color: "#555", marginTop: 8 },
++  own: { marginTop: 10, fontStyle: "italic" },
++  cartBtn: {
++    marginTop: 12,
++    flexDirection: "row",
++    justifyContent: "center",
++    alignItems: "center",
++    gap: 6,
++    backgroundColor: FODDER_GREEN,
++    borderRadius: 8,
++    paddingVertical: 10,
++  },
++  cartBtnDone: { backgroundColor: "#fff", borderWidth: 1, borderColor: FODDER_GREEN },
++  cartBtnText: { color: "#fff", fontWeight: "700" },
++  cartBtnTextDone: { color: FODDER_GREEN },
++  retry: { marginTop: 16, paddingHorizontal: 24 },
++});
++
++export default FodderMarket;
+diff --git a/components/fodder/LocationFields.tsx b/components/fodder/LocationFields.tsx
+new file mode 100644
+index 0000000..3ff7d88
+--- /dev/null
++++ b/components/fodder/LocationFields.tsx
+@@ -0,0 +1,91 @@
++import React, { useEffect, useState } from "react";
++import { View, Text, TextInput } from "react-native";
++import { Picker } from "@react-native-picker/picker";
++import { fodderService } from "@/services/fodder-service";
++import { useTranslation } from "@/hooks/useTranslation";
++import { fodderStyles as s } from "./styles";
++
++export interface LocationValue {
++  district: string;
++  tehsil: string;
++  village: string;
++}
++
++interface Props {
++  value: LocationValue;
++  onChange: (value: LocationValue) => void;
++}
++
++// District / tehsil / village dropdowns from the MahaVillage table.
++// Falls back to plain text fields if the list cannot be loaded.
++const LocationFields: React.FC<Props> = ({ value, onChange }) => {
++  const { t } = useTranslation();
++  const [districts, setDistricts] = useState<string[]>([]);
++  const [tehsils, setTehsils] = useState<string[]>([]);
++  const [villages, setVillages] = useState<string[]>([]);
++
++  useEffect(() => {
++    fodderService.getLocations().then(setDistricts);
++  }, []);
++
++  useEffect(() => {
++    setTehsils([]);
++    if (value.district && districts.length) {
++      fodderService.getLocations(value.district).then(setTehsils);
++    }
++  }, [value.district, districts.length]);
++
++  useEffect(() => {
++    setVillages([]);
++    if (value.district && value.tehsil && districts.length) {
++      fodderService.getLocations(value.district, value.tehsil).then(setVillages);
++    }
++  }, [value.district, value.tehsil, districts.length]);
++
++  const field = (
++    label: string,
++    current: string,
++    options: string[],
++    placeholder: string,
++    textPlaceholder: string,
++    set: (v: string) => void
++  ) => (
++    <View style={s.inputGroup}>
++      <Text style={s.label}>{label}</Text>
++      {options.length > 0 ? (
++        <View style={s.pickerBox}>
++          <Picker selectedValue={current} onValueChange={(v) => set(String(v ?? ""))} style={s.picker} dropdownIconColor="#000">
++            <Picker.Item label={placeholder} value="" color="#666" />
++            {options.map((o) => (
++              <Picker.Item key={o} label={o} value={o} color="#000" />
++            ))}
++          </Picker>
++        </View>
++      ) : (
++        <TextInput
++          style={s.input}
++          value={current}
++          onChangeText={set}
++          placeholder={textPlaceholder}
++          placeholderTextColor="#999"
++        />
++      )}
++    </View>
++  );
++
++  return (
++    <View>
++      {field(t.fodder.district, value.district, districts, t.fodder.chooseDistrict, t.fodder.enterDistrict, (district) =>
++        onChange({ district, tehsil: "", village: "" })
++      )}
++      {field(t.fodder.tehsil, value.tehsil, tehsils, t.fodder.chooseTehsil, t.fodder.enterTehsil, (tehsil) =>
++        onChange({ ...value, tehsil, village: "" })
++      )}
++      {field(t.fodder.village, value.village, villages, t.fodder.chooseVillage, t.fodder.enterVillage, (village) =>
++        onChange({ ...value, village })
++      )}
++    </View>
++  );
++};
++
++export default LocationFields;
+diff --git a/components/fodder/styles.ts b/components/fodder/styles.ts
+new file mode 100644
+index 0000000..3834f16
+--- /dev/null
++++ b/components/fodder/styles.ts
+@@ -0,0 +1,99 @@
++import { StyleSheet } from "react-native";
++
++export const FODDER_GREEN = "#2E7D32";
++export const FODDER_GREEN_DARK = "#1B5E20";
++export const FODDER_LIGHT = "#E8F5E9";
++
++export const fodderStyles = StyleSheet.create({
++  screen: { flex: 1, backgroundColor: "#f8fffe" },
++  scroll: { padding: 16, paddingBottom: 40 },
++  card: {
++    backgroundColor: "#fff",
++    borderRadius: 12,
++    padding: 16,
++    marginBottom: 14,
++    borderWidth: 1,
++    borderColor: "#e0e0e0",
++  },
++  cardTitle: { fontSize: 17, fontWeight: "700", color: FODDER_GREEN_DARK, marginBottom: 12 },
++  label: { fontSize: 14, fontWeight: "600", color: "#333", marginBottom: 6 },
++  inputGroup: { marginBottom: 14 },
++  input: {
++    borderWidth: 1,
++    borderColor: "#ccc",
++    borderRadius: 8,
++    paddingHorizontal: 12,
++    paddingVertical: 10,
++    fontSize: 15,
++    color: "#000",
++    backgroundColor: "#fff",
++  },
++  multiline: { minHeight: 80, textAlignVertical: "top" },
++  pickerBox: {
++    borderWidth: 1,
++    borderColor: "#ccc",
++    borderRadius: 8,
++    backgroundColor: "#fff",
++    overflow: "hidden",
++  },
++  picker: { color: "#000", height: 52 },
++  row: { flexDirection: "row", gap: 10 },
++  flex1: { flex: 1 },
++  segment: { flexDirection: "row", gap: 8 },
++  segmentBtn: {
++    flex: 1,
++    paddingVertical: 10,
++    borderRadius: 8,
++    borderWidth: 1,
++    borderColor: FODDER_GREEN,
++    alignItems: "center",
++    backgroundColor: "#fff",
++  },
++  segmentBtnActive: { backgroundColor: FODDER_GREEN },
++  segmentText: { color: FODDER_GREEN, fontWeight: "600" },
++  segmentTextActive: { color: "#fff" },
++  switchRow: {
++    flexDirection: "row",
++    alignItems: "center",
++    justifyContent: "space-between",
++    marginBottom: 10,
++  },
++  switchLabel: { fontSize: 14, color: "#333", flex: 1, paddingRight: 8 },
++  primaryBtn: {
++    backgroundColor: FODDER_GREEN,
++    borderRadius: 10,
++    paddingVertical: 14,
++    alignItems: "center",
++    flexDirection: "row",
++    justifyContent: "center",
++    gap: 8,
++  },
++  primaryBtnDisabled: { opacity: 0.6 },
++  primaryBtnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
++  secondaryBtn: {
++    borderRadius: 10,
++    paddingVertical: 12,
++    alignItems: "center",
++    borderWidth: 1,
++    borderColor: FODDER_GREEN,
++    backgroundColor: "#fff",
++  },
++  secondaryBtnText: { color: FODDER_GREEN, fontSize: 15, fontWeight: "600" },
++  hint: { fontSize: 12, color: "#666", marginTop: 4 },
++  muted: { fontSize: 13, color: "#666" },
++  lineRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 },
++  lineLabel: { fontSize: 14, color: "#444" },
++  lineValue: { fontSize: 14, color: "#222", fontWeight: "600" },
++  totalRow: {
++    flexDirection: "row",
++    justifyContent: "space-between",
++    borderTopWidth: 1,
++    borderTopColor: "#eee",
++    marginTop: 6,
++    paddingTop: 8,
++  },
++  totalLabel: { fontSize: 15, fontWeight: "700", color: FODDER_GREEN_DARK },
++  totalValue: { fontSize: 16, fontWeight: "700", color: FODDER_GREEN_DARK },
++  empty: { alignItems: "center", padding: 32 },
++  emptyText: { fontSize: 16, color: "#666", marginTop: 10, textAlign: "center" },
++});
+diff --git a/context/fodder-cart-provider.tsx b/context/fodder-cart-provider.tsx
+new file mode 100644
+index 0000000..6a3d9e9
+--- /dev/null
++++ b/context/fodder-cart-provider.tsx
+@@ -0,0 +1,95 @@
++import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
++import AsyncStorage from "@react-native-async-storage/async-storage";
++import type { FodderListing } from "@/services/fodder-service";
++
++const STORAGE_KEY = "fodder_cart_v1";
++
++export interface FodderCartItem {
++  listing: FodderListing;
++  quantity: string; // tonnes or acres, depending on listing.price_basis
++  harvestingRequired: boolean;
++  transportationRequired: boolean;
++}
++
++interface FodderCartContextValue {
++  items: FodderCartItem[];
++  count: number;
++  isInCart: (listingId: number) => boolean;
++  addToCart: (listing: FodderListing) => void;
++  updateItem: (listingId: number, changes: Partial<Omit<FodderCartItem, "listing">>) => void;
++  removeFromCart: (listingId: number) => void;
++  clearCart: () => void;
++}
++
++const FodderCartContext = createContext<FodderCartContextValue | null>(null);
++
++export const FodderCartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
++  const [items, setItems] = useState<FodderCartItem[]>([]);
++  const [loaded, setLoaded] = useState(false);
++
++  useEffect(() => {
++    AsyncStorage.getItem(STORAGE_KEY)
++      .then((raw) => {
++        if (raw) {
++          const parsed = JSON.parse(raw);
++          if (Array.isArray(parsed)) setItems(parsed);
++        }
++      })
++      .catch(() => undefined)
++      .finally(() => setLoaded(true));
++  }, []);
++
++  useEffect(() => {
++    if (!loaded) return;
++    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items)).catch(() => undefined);
++  }, [items, loaded]);
++
++  const isInCart = useCallback(
++    (listingId: number) => items.some((i) => i.listing.id === listingId),
++    [items]
++  );
++
++  const addToCart = useCallback((listing: FodderListing) => {
++    setItems((prev) =>
++      prev.some((i) => i.listing.id === listing.id)
++        ? prev
++        : [
++            ...prev,
++            {
++              listing,
++              quantity: "",
++              harvestingRequired: false,
++              transportationRequired: false,
++            },
++          ]
++    );
++  }, []);
++
++  const updateItem = useCallback(
++    (listingId: number, changes: Partial<Omit<FodderCartItem, "listing">>) => {
++      setItems((prev) =>
++        prev.map((i) => (i.listing.id === listingId ? { ...i, ...changes } : i))
++      );
++    },
++    []
++  );
++
++  const removeFromCart = useCallback((listingId: number) => {
++    setItems((prev) => prev.filter((i) => i.listing.id !== listingId));
++  }, []);
++
++  const clearCart = useCallback(() => setItems([]), []);
++
++  const value = useMemo(
++    () => ({ items, count: items.length, isInCart, addToCart, updateItem, removeFromCart, clearCart }),
++    [items, isInCart, addToCart, updateItem, removeFromCart, clearCart]
++  );
++
++  return <FodderCartContext.Provider value={value}>{children}</FodderCartContext.Provider>;
++};
++
++export const useFodderCart = (): FodderCartContextValue => {
++  const ctx = useContext(FodderCartContext);
++  if (!ctx) throw new Error("useFodderCart must be used inside FodderCartProvider");
++  return ctx;
++};
+diff --git a/locales/en.ts b/locales/en.ts
+index e981060..54787fe 100644
+--- a/locales/en.ts
++++ b/locales/en.ts
+@@ -616,6 +616,118 @@ export const en = {
+     oops: "Oops!",
+   },
+ 
++  // Fodder marketplace
++  fodder: {
++    categoryAll: "All",
++    categoryVegetables: "Vegetables",
++    categoryFruits: "Fruits",
++    categoryOther: "Other",
++    categoryFodder: "Fodder",
++    header: "Fodder",
++    addFodderHeader: "Add Fodder",
++    cartHeader: "Fodder Cart",
++    loadingListings: "Loading fodder listings...",
++    noListings: "No fodder listings yet.",
++    listingsCount: "Fodder Listings ({{count}})",
++    seller: "Seller",
++    addToCart: "Add to Cart",
++    inCart: "In Cart",
++    viewCart: "Cart ({{count}})",
++    addedToCart: "Added to cart",
++    ownListing: "This is your listing",
++    perTonne: "per tonne",
++    perAcre: "per acre",
++    tonnes: "tonnes",
++    acres: "acres",
++    km: "km",
++    harvestOn: "Harvest: {{date}}",
++    availableAtFarm: "At farm",
++    availableAtHome: "At home",
++    harvestingAvailable: "Harvesting available",
++    transportAvailable: "Transport available",
++    // Add listing form
++    fodderDetails: "Fodder Details",
++    cropName: "Fodder crop *",
++    chooseCrop: "Choose fodder crop...",
++    otherCrop: "Other",
++    enterCropName: "Enter fodder crop name",
++    variety: "Variety",
++    enterVariety: "Enter variety",
++    availableAt: "Available at *",
++    locationTitle: "Location",
++    state: "State",
++    district: "District *",
++    chooseDistrict: "Choose district...",
++    tehsil: "Tehsil *",
++    chooseTehsil: "Choose tehsil...",
++    village: "Village *",
++    chooseVillage: "Choose village...",
++    enterDistrict: "Enter district",
++    enterTehsil: "Enter tehsil",
++    enterVillage: "Enter village",
++    gpsLocation: "GPS location",
++    useCurrentLocation: "Use my current location",
++    locationNotAvailable: "Location not available yet",
++    cropDetailsTitle: "Crop & Quantity",
++    areaAcres: "Area (acres) *",
++    expectedTonnes: "Expected quantity (tonnes) *",
++    plantationMonth: "Plantation month",
++    plantationYear: "Plantation year",
++    chooseMonth: "Month...",
++    chooseYear: "Year...",
++    expectedHarvestDate: "Expected harvest date",
++    selectDate: "Select date",
++    priceTitle: "Price & Services",
++    priceBasis: "Price per *",
++    tonne: "Tonne",
++    acre: "Acre",
++    price: "Price (₹) *",
++    enterPrice: "Enter price",
++    harvestingIncluded: "I can do harvesting",
++    harvestingCost: "Harvesting cost (₹ per {{basis}})",
++    transportationNeeded: "I can arrange transport",
++    transportCharge: "Transport charge (₹ per km)",
++    description: "Description",
++    enterDescription: "Anything buyers should know",
++    submitListing: "Add Fodder",
++    listingAdded: "Fodder listing added successfully!",
++    fillRequired: "Please fill in all required fields.",
++    validNumber: "Please enter a valid number for {{field}}.",
++    // Cart & order
++    cartEmpty: "Your fodder cart is empty.",
++    browseFodder: "Browse fodder",
++    quantityTonnes: "Quantity needed (tonnes) *",
++    quantityAcres: "Area needed (acres) *",
++    maxAvailable: "Available: {{value}}",
++    needHarvesting: "I need harvesting",
++    needTransport: "I need transport",
++    remove: "Remove",
++    deliveryLocation: "Delivery location",
++    phone: "Phone number *",
++    enterPhone: "Enter your phone number",
++    message: "Message to farmer",
++    enterMessage: "Write a message (optional)",
++    reviewOrder: "Review Order",
++    reviewTitle: "Review your order",
++    editOrder: "Edit",
++    placeOrder: "Place Order",
++    placingOrder: "Placing order...",
++    basePrice: "Fodder price",
++    harvestingCharge: "Harvesting",
++    transportLine: "Transport (~{{km}} km)",
++    estimatedTotal: "Estimated total",
++    grandTotal: "Estimated total for all items",
++    estimateNote: "This is an estimate. The farmer will confirm the final price, harvesting and transport with you.",
++    enterQuantityFor: "Please enter the quantity for {{crop}}.",
++    quantityTooHigh: "{{crop}}: only {{max}} available.",
++    enterDelivery: "Please choose your delivery district, tehsil and village.",
++    enterValidPhone: "Please enter a valid 10-digit phone number.",
++    orderPlaced: "Order placed",
++    orderPlacedMessage: "Your order has been sent. The farmer has been notified by email and will contact you.",
++    orderPartlyFailed: "Some orders could not be placed",
++    orderFailedFor: "Could not place order for: {{items}}",
++  },
++
+   // Language Options
+   languages: {
+     english: "English",
+diff --git a/locales/hi.ts b/locales/hi.ts
+index 1000c59..2187840 100644
+--- a/locales/hi.ts
++++ b/locales/hi.ts
+@@ -623,6 +623,116 @@ export const hi: TranslationKeys = {
+     oops: "उफ़!",
+   },
+ 
++  // Fodder marketplace
++  fodder: {
++    categoryAll: "सभी",
++    categoryVegetables: "सब्ज़ियाँ",
++    categoryFruits: "फल",
++    categoryOther: "अन्य",
++    categoryFodder: "चारा",
++    header: "चारा",
++    addFodderHeader: "चारा जोड़ें",
++    cartHeader: "चारा कार्ट",
++    loadingListings: "चारा सूची लोड हो रही है...",
++    noListings: "अभी कोई चारा सूची नहीं है।",
++    listingsCount: "चारा सूची ({{count}})",
++    seller: "विक्रेता",
++    addToCart: "कार्ट में जोड़ें",
++    inCart: "कार्ट में है",
++    viewCart: "कार्ट ({{count}})",
++    addedToCart: "कार्ट में जोड़ा गया",
++    ownListing: "यह आपकी सूची है",
++    perTonne: "प्रति टन",
++    perAcre: "प्रति एकड़",
++    tonnes: "टन",
++    acres: "एकड़",
++    km: "कि.मी.",
++    harvestOn: "कटाई: {{date}}",
++    availableAtFarm: "खेत पर",
++    availableAtHome: "घर पर",
++    harvestingAvailable: "कटाई उपलब्ध",
++    transportAvailable: "परिवहन उपलब्ध",
++    fodderDetails: "चारे का विवरण",
++    cropName: "चारा फसल *",
++    chooseCrop: "चारा फसल चुनें...",
++    otherCrop: "अन्य",
++    enterCropName: "चारा फसल का नाम लिखें",
++    variety: "किस्म",
++    enterVariety: "किस्म लिखें",
++    availableAt: "कहाँ उपलब्ध *",
++    locationTitle: "स्थान",
++    state: "राज्य",
++    district: "ज़िला *",
++    chooseDistrict: "ज़िला चुनें...",
++    tehsil: "तहसील *",
++    chooseTehsil: "तहसील चुनें...",
++    village: "गाँव *",
++    chooseVillage: "गाँव चुनें...",
++    enterDistrict: "ज़िला लिखें",
++    enterTehsil: "तहसील लिखें",
++    enterVillage: "गाँव लिखें",
++    gpsLocation: "GPS स्थान",
++    useCurrentLocation: "मेरा वर्तमान स्थान उपयोग करें",
++    locationNotAvailable: "स्थान अभी उपलब्ध नहीं है",
++    cropDetailsTitle: "फसल और मात्रा",
++    areaAcres: "क्षेत्र (एकड़) *",
++    expectedTonnes: "अपेक्षित मात्रा (टन) *",
++    plantationMonth: "रोपण माह",
++    plantationYear: "रोपण वर्ष",
++    chooseMonth: "माह...",
++    chooseYear: "वर्ष...",
++    expectedHarvestDate: "अपेक्षित कटाई तिथि",
++    selectDate: "तिथि चुनें",
++    priceTitle: "मूल्य और सेवाएँ",
++    priceBasis: "मूल्य प्रति *",
++    tonne: "टन",
++    acre: "एकड़",
++    price: "मूल्य (₹) *",
++    enterPrice: "मूल्य लिखें",
++    harvestingIncluded: "मैं कटाई कर सकता/सकती हूँ",
++    harvestingCost: "कटाई खर्च (₹ प्रति {{basis}})",
++    transportationNeeded: "मैं परिवहन की व्यवस्था कर सकता/सकती हूँ",
++    transportCharge: "परिवहन शुल्क (₹ प्रति कि.मी.)",
++    description: "विवरण",
++    enterDescription: "खरीदारों के लिए जानकारी",
++    submitListing: "चारा जोड़ें",
++    listingAdded: "चारा सूची सफलतापूर्वक जोड़ी गई!",
++    fillRequired: "कृपया सभी आवश्यक फ़ील्ड भरें।",
++    validNumber: "कृपया {{field}} के लिए सही संख्या लिखें।",
++    cartEmpty: "आपका चारा कार्ट खाली है।",
++    browseFodder: "चारा देखें",
++    quantityTonnes: "आवश्यक मात्रा (टन) *",
++    quantityAcres: "आवश्यक क्षेत्र (एकड़) *",
++    maxAvailable: "उपलब्ध: {{value}}",
++    needHarvesting: "मुझे कटाई चाहिए",
++    needTransport: "मुझे परिवहन चाहिए",
++    remove: "हटाएँ",
++    deliveryLocation: "डिलीवरी स्थान",
++    phone: "फ़ोन नंबर *",
++    enterPhone: "अपना फ़ोन नंबर लिखें",
++    message: "किसान के लिए संदेश",
++    enterMessage: "संदेश लिखें (वैकल्पिक)",
++    reviewOrder: "ऑर्डर की समीक्षा करें",
++    reviewTitle: "अपने ऑर्डर की समीक्षा करें",
++    editOrder: "बदलें",
++    placeOrder: "ऑर्डर करें",
++    placingOrder: "ऑर्डर भेजा जा रहा है...",
++    basePrice: "चारे का मूल्य",
++    harvestingCharge: "कटाई",
++    transportLine: "परिवहन (~{{km}} कि.मी.)",
++    estimatedTotal: "अनुमानित कुल",
++    grandTotal: "सभी वस्तुओं का अनुमानित कुल",
++    estimateNote: "यह एक अनुमान है। किसान अंतिम मूल्य, कटाई और परिवहन की पुष्टि आपसे करेंगे।",
++    enterQuantityFor: "कृपया {{crop}} की मात्रा लिखें।",
++    quantityTooHigh: "{{crop}}: केवल {{max}} उपलब्ध है।",
++    enterDelivery: "कृपया डिलीवरी का ज़िला, तहसील और गाँव चुनें।",
++    enterValidPhone: "कृपया 10 अंकों का सही फ़ोन नंबर लिखें।",
++    orderPlaced: "ऑर्डर हो गया",
++    orderPlacedMessage: "आपका ऑर्डर भेज दिया गया है। किसान को ईमेल से सूचना दी गई है और वे आपसे संपर्क करेंगे।",
++    orderPartlyFailed: "कुछ ऑर्डर नहीं हो सके",
++    orderFailedFor: "इनके लिए ऑर्डर नहीं हो सका: {{items}}",
++  },
++
+   languages: {
+     english: "English",
+     hindi: "हिंदी",
+diff --git a/locales/mr.ts b/locales/mr.ts
+index 116e97c..5cb3848 100644
+--- a/locales/mr.ts
++++ b/locales/mr.ts
+@@ -623,6 +623,116 @@ export const mr: TranslationKeys = {
+     oops: "अरेरे!",
+   },
+ 
++  // Fodder marketplace
++  fodder: {
++    categoryAll: "सर्व",
++    categoryVegetables: "भाज्या",
++    categoryFruits: "फळे",
++    categoryOther: "इतर",
++    categoryFodder: "चारा",
++    header: "चारा",
++    addFodderHeader: "चारा जोडा",
++    cartHeader: "चारा कार्ट",
++    loadingListings: "चारा यादी लोड होत आहे...",
++    noListings: "अजून कोणतीही चारा यादी नाही.",
++    listingsCount: "चारा यादी ({{count}})",
++    seller: "विक्रेता",
++    addToCart: "कार्टमध्ये जोडा",
++    inCart: "कार्टमध्ये आहे",
++    viewCart: "कार्ट ({{count}})",
++    addedToCart: "कार्टमध्ये जोडले",
++    ownListing: "ही तुमची यादी आहे",
++    perTonne: "प्रति टन",
++    perAcre: "प्रति एकर",
++    tonnes: "टन",
++    acres: "एकर",
++    km: "कि.मी.",
++    harvestOn: "तोडणी: {{date}}",
++    availableAtFarm: "शेतावर",
++    availableAtHome: "घरी",
++    harvestingAvailable: "तोडणी उपलब्ध",
++    transportAvailable: "वाहतूक उपलब्ध",
++    fodderDetails: "चाऱ्याचा तपशील",
++    cropName: "चारा पीक *",
++    chooseCrop: "चारा पीक निवडा...",
++    otherCrop: "इतर",
++    enterCropName: "चारा पिकाचे नाव लिहा",
++    variety: "वाण",
++    enterVariety: "वाण लिहा",
++    availableAt: "कुठे उपलब्ध *",
++    locationTitle: "ठिकाण",
++    state: "राज्य",
++    district: "जिल्हा *",
++    chooseDistrict: "जिल्हा निवडा...",
++    tehsil: "तालुका *",
++    chooseTehsil: "तालुका निवडा...",
++    village: "गाव *",
++    chooseVillage: "गाव निवडा...",
++    enterDistrict: "जिल्हा लिहा",
++    enterTehsil: "तालुका लिहा",
++    enterVillage: "गाव लिहा",
++    gpsLocation: "GPS ठिकाण",
++    useCurrentLocation: "माझे सध्याचे ठिकाण वापरा",
++    locationNotAvailable: "ठिकाण अजून उपलब्ध नाही",
++    cropDetailsTitle: "पीक आणि प्रमाण",
++    areaAcres: "क्षेत्र (एकर) *",
++    expectedTonnes: "अपेक्षित प्रमाण (टन) *",
++    plantationMonth: "लागवड महिना",
++    plantationYear: "लागवड वर्ष",
++    chooseMonth: "महिना...",
++    chooseYear: "वर्ष...",
++    expectedHarvestDate: "अपेक्षित तोडणी तारीख",
++    selectDate: "तारीख निवडा",
++    priceTitle: "किंमत आणि सेवा",
++    priceBasis: "किंमत प्रति *",
++    tonne: "टन",
++    acre: "एकर",
++    price: "किंमत (₹) *",
++    enterPrice: "किंमत लिहा",
++    harvestingIncluded: "मी तोडणी करू शकतो/शकते",
++    harvestingCost: "तोडणी खर्च (₹ प्रति {{basis}})",
++    transportationNeeded: "मी वाहतुकीची व्यवस्था करू शकतो/शकते",
++    transportCharge: "वाहतूक शुल्क (₹ प्रति कि.मी.)",
++    description: "वर्णन",
++    enterDescription: "खरेदीदारांसाठी माहिती",
++    submitListing: "चारा जोडा",
++    listingAdded: "चारा यादी यशस्वीरित्या जोडली!",
++    fillRequired: "कृपया सर्व आवश्यक माहिती भरा.",
++    validNumber: "कृपया {{field}} साठी योग्य संख्या लिहा.",
++    cartEmpty: "तुमचे चारा कार्ट रिकामे आहे.",
++    browseFodder: "चारा पहा",
++    quantityTonnes: "आवश्यक प्रमाण (टन) *",
++    quantityAcres: "आवश्यक क्षेत्र (एकर) *",
++    maxAvailable: "उपलब्ध: {{value}}",
++    needHarvesting: "मला तोडणी हवी आहे",
++    needTransport: "मला वाहतूक हवी आहे",
++    remove: "काढा",
++    deliveryLocation: "डिलिव्हरी ठिकाण",
++    phone: "फोन नंबर *",
++    enterPhone: "तुमचा फोन नंबर लिहा",
++    message: "शेतकऱ्यासाठी संदेश",
++    enterMessage: "संदेश लिहा (ऐच्छिक)",
++    reviewOrder: "ऑर्डर तपासा",
++    reviewTitle: "तुमची ऑर्डर तपासा",
++    editOrder: "बदला",
++    placeOrder: "ऑर्डर करा",
++    placingOrder: "ऑर्डर पाठवत आहे...",
++    basePrice: "चाऱ्याची किंमत",
++    harvestingCharge: "तोडणी",
++    transportLine: "वाहतूक (~{{km}} कि.मी.)",
++    estimatedTotal: "अंदाजे एकूण",
++    grandTotal: "सर्व वस्तूंचे अंदाजे एकूण",
++    estimateNote: "हा अंदाज आहे. शेतकरी अंतिम किंमत, तोडणी आणि वाहतूक तुमच्याशी निश्चित करतील.",
++    enterQuantityFor: "कृपया {{crop}} चे प्रमाण लिहा.",
++    quantityTooHigh: "{{crop}}: फक्त {{max}} उपलब्ध आहे.",
++    enterDelivery: "कृपया डिलिव्हरीचा जिल्हा, तालुका आणि गाव निवडा.",
++    enterValidPhone: "कृपया 10 अंकी योग्य फोन नंबर लिहा.",
++    orderPlaced: "ऑर्डर झाली",
++    orderPlacedMessage: "तुमची ऑर्डर पाठवली आहे. शेतकऱ्याला ईमेलने कळवले आहे आणि ते तुमच्याशी संपर्क करतील.",
++    orderPartlyFailed: "काही ऑर्डर होऊ शकल्या नाहीत",
++    orderFailedFor: "यांची ऑर्डर होऊ शकली नाही: {{items}}",
++  },
++
+   languages: {
+     english: "English",
+     hindi: "हिंदी",
+diff --git a/navigation/AppNavigator.tsx b/navigation/AppNavigator.tsx
+index 1a0eaf0..665f88f 100644
+--- a/navigation/AppNavigator.tsx
++++ b/navigation/AppNavigator.tsx
+@@ -19,6 +19,8 @@ import DamageCropScreen from '../app/damage-crop';
+ import DigitalThelaScreen from '../app/digital-thela';
+ import AddProduceScreen from '../app/add-produce';
+ import FarmerProfileScreen from '../app/farmer-profile';
++import AddFodderScreen from '../app/add-fodder';
++import FodderCartScreen from '../app/fodder-cart';
+ import LoginScreen from '../app/(auth)/login';
+ import SignupScreen from '../app/(auth)/signup';
+ import ForgotPasswordScreen from '../app/(auth)/forgot-password';
+@@ -194,6 +196,34 @@ export default function AppNavigator() {
+                                 },
+                             }}
+                         />
++                        <Stack.Screen
++                            name="add-fodder"
++                            component={AddFodderScreen}
++                            options={{
++                                title: t.fodder.addFodderHeader,
++                                headerStyle: {
++                                    backgroundColor: '#2E7D32',
++                                },
++                                headerTintColor: '#fff',
++                                headerTitleStyle: {
++                                    fontWeight: 'bold',
++                                },
++                            }}
++                        />
++                        <Stack.Screen
++                            name="fodder-cart"
++                            component={FodderCartScreen}
++                            options={{
++                                title: t.fodder.cartHeader,
++                                headerStyle: {
++                                    backgroundColor: '#2E7D32',
++                                },
++                                headerTintColor: '#fff',
++                                headerTitleStyle: {
++                                    fontWeight: 'bold',
++                                },
++                            }}
++                        />
+                         <Stack.Screen
+                             name="farmer-profile"
+                             component={FarmerProfileScreen}
+diff --git a/services/fodder-service.ts b/services/fodder-service.ts
+new file mode 100644
+index 0000000..32eb854
+--- /dev/null
++++ b/services/fodder-service.ts
+@@ -0,0 +1,170 @@
++import axios from "axios";
++import { getStoredToken } from "./api-pro";
++
++// Fodder marketplace API.
++// Listings come from the website's existing fodder_listings_api view
++// (path "fodder-listings/" in the api urls.py, served under /api/).
++const FODDER_LISTINGS_URL = "https://mandigo.in/api/fodder-listings/";
++// Create listing / order / locations: syncapp/fodder_api.py (backend patch).
++const FODDER_BASE_URL = "https://mandigo.in/api/fodder";
++
++export type PriceBasis = "tonne" | "acre";
++export type AvailableAt = "farm" | "home";
++
++export interface FodderListing {
++  id: number;
++  seller_id: number | string;
++  seller_name?: string;
++  is_own?: boolean; // true when the logged-in user is the seller
++  crop_name: string;
++  variety: string;
++  available_at: AvailableAt;
++  state: string;
++  district: string;
++  tehsil: string;
++  village: string;
++  latitude: number | string | null;
++  longitude: number | string | null;
++  sugarcane_area_acres: number | string | null;
++  expected_tonnes: number | string | null;
++  plantation_month: number | null;
++  plantation_year: number | null;
++  expected_harvest_date: string | null;
++  price_basis: PriceBasis;
++  price: number | string;
++  harvesting_included: boolean;
++  harvesting_cost: number | string | null;
++  transportation_needed: boolean;
++  transportation_charge_per_km: number | string | null;
++  description: string;
++  is_active: boolean;
++  created_at?: string;
++}
++
++export type NewFodderListing = Omit<
++  FodderListing,
++  "id" | "seller_id" | "seller_name" | "is_own" | "is_active" | "created_at"
++>;
++
++export interface FodderOrderPayload {
++  listing: number;
++  destination_state: string;
++  destination_district: string;
++  destination_tehsil: string;
++  destination_village: string;
++  destination_latitude: number | null;
++  destination_longitude: number | null;
++  requested_tonnes: number | null;
++  requested_acres: number | null;
++  harvesting_required: boolean;
++  transportation_required: boolean;
++  buyer_message: string;
++  buyer_phone: string;
++}
++
++export interface FodderResult<T> {
++  success: boolean;
++  data?: T;
++  error?: string;
++}
++
++const authConfig = async () => {
++  const token = await getStoredToken();
++  if (!token) throw new Error("Authentication token not found.");
++  return {
++    headers: {
++      Authorization: `Bearer ${token}`,
++      Accept: "application/json",
++      "Content-Type": "application/json",
++    },
++    timeout: 30000,
++  };
++};
++
++const errorMessage = (error: any, fallback: string): string => {
++  const data = error?.response?.data;
++  if (data) {
++    if (typeof data === "string") return fallback;
++    if (data.detail) return String(data.detail);
++    if (data.message) return String(data.message);
++    if (data.error) return String(data.error);
++    // DRF field errors: { field: ["msg"] }
++    const first = Object.entries(data)[0];
++    if (first) {
++      const [field, msgs] = first;
++      return `${field}: ${Array.isArray(msgs) ? msgs.join(" ") : String(msgs)}`;
++    }
++  }
++  return error?.message || fallback;
++};
++
++export const toNumber = (v: unknown): number => {
++  const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
++  return isNaN(n) ? 0 : n;
++};
++
++export const fodderService = {
++  // Website API response: { status, count, results: [...] }
++  async getListings(): Promise<FodderResult<FodderListing[]>> {
++    try {
++      const token = await getStoredToken();
++      const res = await axios.get(FODDER_LISTINGS_URL, {
++        headers: token ? { Authorization: `Bearer ${token}`, Accept: "application/json" } : { Accept: "application/json" },
++        timeout: 30000,
++      });
++      if (res.data?.status && res.data.status !== "success") {
++        throw new Error(res.data.message || "Failed to load fodder listings");
++      }
++      const raw: any[] = Array.isArray(res.data) ? res.data : res.data?.results ?? [];
++      // Fields the website API may not return get safe defaults.
++      const data: FodderListing[] = raw.map((l) => ({
++        seller_name: "",
++        sugarcane_area_acres: null,
++        plantation_month: null,
++        plantation_year: null,
++        transportation_needed: false,
++        transportation_charge_per_km: null,
++        is_active: true,
++        description: "",
++        variety: "",
++        ...l,
++      }));
++      return { success: true, data };
++    } catch (error: any) {
++      return { success: false, error: errorMessage(error, "Failed to load fodder listings") };
++    }
++  },
++
++  async createListing(listing: NewFodderListing): Promise<FodderResult<FodderListing>> {
++    try {
++      const res = await axios.post(`${FODDER_BASE_URL}/listings/add/`, listing, await authConfig());
++      return { success: true, data: res.data };
++    } catch (error: any) {
++      return { success: false, error: errorMessage(error, "Failed to add fodder listing") };
++    }
++  },
++
++  async placeOrder(order: FodderOrderPayload): Promise<FodderResult<{ id: number; email_sent?: boolean }>> {
++    try {
++      const res = await axios.post(`${FODDER_BASE_URL}/orders/`, order, await authConfig());
++      return { success: true, data: res.data };
++    } catch (error: any) {
++      return { success: false, error: errorMessage(error, "Failed to place order") };
++    }
++  },
++
++  // Maharashtra district / tehsil / village lists (MahaVillage table).
++  async getLocations(district?: string, tehsil?: string): Promise<string[]> {
++    try {
++      const params: Record<string, string> = {};
++      if (district) params.district = district;
++      if (tehsil) params.tehsil = tehsil;
++      const res = await axios.get(`${FODDER_BASE_URL}/locations/`, { ...(await authConfig()), params });
++      return Array.isArray(res.data) ? res.data.map(String) : [];
++    } catch {
++      return [];
++    }
++  },
++};
++
++export default fodderService;
+diff --git a/utils/fodder.ts b/utils/fodder.ts
+new file mode 100644
+index 0000000..4c7282f
+--- /dev/null
++++ b/utils/fodder.ts
+@@ -0,0 +1,84 @@
++import type { FodderListing } from "@/services/fodder-service";
++import { toNumber } from "@/services/fodder-service";
++
++// Used when the commodities API has no items with type "fodder" yet.
++export const FALLBACK_FODDER_CROPS = [
++  "Sugarcane",
++  "Maize",
++  "Jowar",
++  "Bajra",
++  "Napier Grass",
++  "Lucerne",
++  "Berseem",
++];
++
++// Straight-line distance in km (used only for an approximate transport estimate).
++export const distanceKm = (
++  lat1: number,
++  lng1: number,
++  lat2: number,
++  lng2: number
++): number => {
++  const toRad = (d: number) => (d * Math.PI) / 180;
++  const dLat = toRad(lat2 - lat1);
++  const dLng = toRad(lng2 - lng1);
++  const a =
++    Math.sin(dLat / 2) ** 2 +
++    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
++  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
++};
++
++export interface FodderEstimate {
++  base: number;
++  harvesting: number;
++  transport: number;
++  distance: number | null;
++  total: number;
++}
++
++const round2 = (n: number) => Math.round(n * 100) / 100;
++
++// Price, and harvesting cost, are per tonne or per acre (listing.price_basis).
++// Transport is charge per km x straight-line distance, so it is only an estimate.
++export const estimateFodderOrder = (
++  listing: FodderListing,
++  quantity: number,
++  harvestingRequired: boolean,
++  transportationRequired: boolean,
++  destination: { latitude: number; longitude: number } | null
++): FodderEstimate => {
++  const qty = isNaN(quantity) ? 0 : quantity;
++  const base = toNumber(listing.price) * qty;
++  const harvesting =
++    harvestingRequired && listing.harvesting_included
++      ? toNumber(listing.harvesting_cost) * qty
++      : 0;
++
++  let distance: number | null = null;
++  let transport = 0;
++  const lat = toNumber(listing.latitude);
++  const lng = toNumber(listing.longitude);
++  if (destination && lat && lng) {
++    distance = round2(distanceKm(lat, lng, destination.latitude, destination.longitude));
++  }
++  if (transportationRequired && listing.transportation_needed && distance !== null) {
++    transport = toNumber(listing.transportation_charge_per_km) * distance;
++  }
++
++  return {
++    base: round2(base),
++    harvesting: round2(harvesting),
++    transport: round2(transport),
++    distance,
++    total: round2(base + harvesting + transport),
++  };
++};
++
++export const formatRupees = (n: number): string =>
++  `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
++
++// Max quantity a buyer can request for a listing, or 0 if unknown.
++export const maxQuantity = (listing: FodderListing): number =>
++  listing.price_basis === "acre"
++    ? toNumber(listing.sugarcane_area_acres)
++    : toNumber(listing.expected_tonnes);
