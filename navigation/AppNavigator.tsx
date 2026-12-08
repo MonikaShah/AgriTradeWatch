@@ -19,6 +19,8 @@ import DamageCropScreen from '../app/damage-crop';
 import DigitalThelaScreen from '../app/digital-thela';
 import AddProduceScreen from '../app/add-produce';
 import FarmerProfileScreen from '../app/farmer-profile';
+import AddFodderScreen from '../app/add-fodder';
+import FodderCartScreen from '../app/fodder-cart';
 import LoginScreen from '../app/(auth)/login';
 import SignupScreen from '../app/(auth)/signup';
 import ForgotPasswordScreen from '../app/(auth)/forgot-password';
@@ -187,6 +189,34 @@ export default function AppNavigator() {
                                 title: t.digitalThela?.addProduce || 'Add Produce',
                                 headerStyle: {
                                     backgroundColor: '#9C27B0',
+                                },
+                                headerTintColor: '#fff',
+                                headerTitleStyle: {
+                                    fontWeight: 'bold',
+                                },
+                            }}
+                        />
+                        <Stack.Screen
+                            name="add-fodder"
+                            component={AddFodderScreen}
+                            options={{
+                                title: t.fodder.addFodderHeader,
+                                headerStyle: {
+                                    backgroundColor: '#2E7D32',
+                                },
+                                headerTintColor: '#fff',
+                                headerTitleStyle: {
+                                    fontWeight: 'bold',
+                                },
+                            }}
+                        />
+                        <Stack.Screen
+                            name="fodder-cart"
+                            component={FodderCartScreen}
+                            options={{
+                                title: t.fodder.cartHeader,
+                                headerStyle: {
+                                    backgroundColor: '#2E7D32',
                                 },
                                 headerTintColor: '#fff',
                                 headerTitleStyle: {

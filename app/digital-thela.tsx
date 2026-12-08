@@ -19,6 +19,8 @@ import { produceService } from "@/services";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useGlobal } from "@/context/global-provider";
 import DigitalThelaMap from "@/components/map/DigitalThelaMap";
+import FodderMarket from "@/components/fodder/FodderMarket";
+import { useCommodities } from "@/hooks/useCommodities";
 
 // Types
 interface DTEntry {
@@ -37,6 +39,8 @@ interface DTEntry {
   description_voice?: string;
 }
 
+type Category = "all" | "vegetable" | "fruit" | "other" | "fodder";
+
 interface UserLocation {
   latitude: number;
   longitude: number;
@@ -47,6 +51,46 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#f8fffe"
+  },
+  categoryBar: {
+    flexGrow: 0,
+    marginTop: 8,
+    marginBottom: 30,
+  },
+  categoryBarCompact: {
+    marginBottom: 4,
+  },
+  categoryBarContent: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  categoryChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#9C27B0",
+    backgroundColor: "#fff",
+  },
+  categoryChipActive: {
+    backgroundColor: "#9C27B0",
+  },
+  categoryChipFodder: {
+    borderColor: "#2E7D32",
+  },
+  categoryChipFodderActive: {
+    backgroundColor: "#2E7D32",
+  },
+  categoryChipText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#7B1FA2",
+  },
+  categoryChipTextFodder: {
+    color: "#2E7D32",
+  },
+  categoryChipTextActive: {
+    color: "#fff",
   },
   pickerContainer: {
     marginHorizontal: 16,
@@ -220,7 +264,10 @@ const DigitalThela: React.FC = () => {
   const [selectedCommodity, setSelectedCommodity] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [commodities, setCommodities] = useState<string[]>([]);
+  const [category, setCategory] = useState<Category>("all");
+  const { commodities: commodityTypes } = useCommodities() as {
+    commodities: Array<{ value: string; type?: string }>;
+  };
 
   // Auto-reload data and handle Android hardware back button when screen is focused
   useFocusEffect(
@@ -253,22 +300,6 @@ const DigitalThela: React.FC = () => {
 
       if (response.success && response.data) {
         setAllEntries(response.data);
-
-        // Extract unique commodities from the data
-        const uniqueCommodities = Array.from(
-          new Set<string>(
-            response.data.map((entry: DTEntry) => entry.sale_commodity)
-          )
-        ).sort();
-
-        setCommodities(uniqueCommodities);
-
-        // Set the first commodity as default if not already set
-        const firstCommodity = uniqueCommodities[0];
-
-        if (firstCommodity && !selectedCommodity) {
-          setSelectedCommodity(firstCommodity);
-        }
       } else {
         setError(response.error || "Failed to fetch entries");
         setAllEntries([]);
@@ -311,15 +342,124 @@ const DigitalThela: React.FC = () => {
     });
   }, [navigation]);
 
+  // Commodity type (vegetable / fruit / pulse / fodder) from the commodities API
+  const typeOf = useCallback(
+    (commodity: string): Category => {
+      const value = (commodity || "").replace(/\s*\([^)]*\)/g, "").trim().toLowerCase();
+      const type = commodityTypes.find((c) => c.value === value)?.type;
+      return type === "vegetable" || type === "fruit" || type === "fodder" ? type : "other";
+    },
+    [commodityTypes]
+  );
+
+  // Entries in the selected category
+  const categoryEntries = useMemo(
+    () => (category === "all" ? allEntries : allEntries.filter((e) => typeOf(e.sale_commodity) === category)),
+    [allEntries, category, typeOf]
+  );
+
+  // Unique commodities in the selected category
+  const commodities = useMemo(
+    () => Array.from(new Set<string>(categoryEntries.map((e) => e.sale_commodity))).sort(),
+    [categoryEntries]
+  );
+
   // Filter entries based on selected commodity
   const filteredEntries = useMemo(() => {
     if (!selectedCommodity) {
-      return allEntries;
+      return categoryEntries;
     }
-    return allEntries.filter(
+    return categoryEntries.filter(
       (entry) => entry.sale_commodity.toLowerCase() === selectedCommodity.toLowerCase()
     );
-  }, [allEntries, selectedCommodity]);
+  }, [categoryEntries, selectedCommodity]);
+
+  const handleCategoryChange = useCallback((next: Category) => {
+    setCategory(next);
+    setSelectedCommodity(null);
+  }, []);
+
+  const openFodderCart = useCallback(() => {
+    navigation.navigate("fodder-cart" as never);
+  }, [navigation]);
+
+  const handleAddFodder = useCallback(() => {
+    if (navigatingRef.current) return;
+    navigatingRef.current = true;
+    requestAnimationFrame(() => {
+      navigation.navigate("add-fodder" as never);
+      setTimeout(() => {
+        navigatingRef.current = false;
+      }, 1000);
+    });
+  }, [navigation]);
+
+  const categories: Array<{ key: Category; label: string }> = [
+    { key: "all", label: t.fodder.categoryAll },
+    { key: "vegetable", label: t.fodder.categoryVegetables },
+    { key: "fruit", label: t.fodder.categoryFruits },
+    { key: "other", label: t.fodder.categoryOther },
+    { key: "fodder", label: t.fodder.categoryFodder },
+  ];
+
+  const renderCategoryBar = (compact = false) => (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={[styles.categoryBar, compact && styles.categoryBarCompact]}
+      contentContainerStyle={styles.categoryBarContent}
+    >
+      {categories.map(({ key, label }) => {
+        const active = category === key;
+        const isFodder = key === "fodder";
+        return (
+          <TouchableOpacity
+            key={key}
+            onPress={() => handleCategoryChange(key)}
+            style={[
+              styles.categoryChip,
+              isFodder && styles.categoryChipFodder,
+              active && (isFodder ? styles.categoryChipFodderActive : styles.categoryChipActive),
+            ]}
+          >
+            <Text
+              style={[
+                styles.categoryChipText,
+                isFodder && styles.categoryChipTextFodder,
+                active && styles.categoryChipTextActive,
+              ]}
+            >
+              {isFodder ? "🌾 " : ""}
+              {label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  );
+
+  if (category === "fodder") {
+    return (
+      <SafeAreaView style={styles.container}>
+        {renderCategoryBar(true)}
+        <FodderMarket onOpenCart={openFodderCart} />
+        {canAddProduce && (
+          <View style={styles.fabContainer} collapsable={false}>
+            <TouchableOpacity
+              onPress={handleAddFodder}
+              activeOpacity={0.7}
+              delayPressIn={0}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <LinearGradient colors={["#2E7D32", "#1B5E20"]} style={styles.fabButton}>
+                <Ionicons name="add" size={32} color="#fff" />
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        )}
+      </SafeAreaView>
+    );
+  }
 
   if (loading) {
     return (
@@ -337,6 +477,7 @@ const DigitalThela: React.FC = () => {
   if (error) {
     return (
       <SafeAreaView style={styles.container}>
+        {renderCategoryBar(true)}
         <View style={styles.errorContainer}>
           <Ionicons name="alert-circle" size={64} color="#ff6b6b" />
           <Text style={styles.errorText}>{error}</Text>
@@ -352,6 +493,8 @@ const DigitalThela: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
+      {renderCategoryBar()}
+
       {/* Commodity Picker */}
       {commodities.length > 0 && (
         <View style={styles.pickerContainer}>
