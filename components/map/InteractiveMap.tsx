@@ -4,6 +4,7 @@ import WebView from "react-native-webview";
 import { MAP_CONFIG } from "@/constants/mapConfig";
 import { mapStyles } from "./mapStyles";
 import { useTranslation } from "@/hooks/useTranslation";
+import { AVAILABLE_OVERLAYS, GEONODE_WMS_URL, OverlayId } from "@/constants/mapOverlays";
 
 // Type definitions
 interface LocationCoords {
@@ -35,6 +36,7 @@ interface InteractiveMapProps {
   radius: number;
   selectedCrop: string;
   selectedMapType: string;
+  activeOverlays?: OverlayId[];
   onMarkerMove: (position: MarkerPosition) => void;
 }
 
@@ -51,6 +53,7 @@ const InteractiveMap = React.forwardRef((
     radius,
     selectedCrop,
     selectedMapType,
+    activeOverlays = [],
     onMarkerMove,
   }: InteractiveMapProps,
   ref: ForwardedRef<WebView>
@@ -60,6 +63,20 @@ const InteractiveMap = React.forwardRef((
   // Use forwarded ref or create local ref
   const localWebViewRef = useRef<WebView>(null);
   const webViewRef = ref || localWebViewRef;
+
+  // Latest overlay selection, read when the map HTML is (re)built so a reload keeps the layers on
+  const activeOverlaysRef = useRef<OverlayId[]>(activeOverlays);
+  activeOverlaysRef.current = activeOverlays;
+  const activeOverlaysKey = activeOverlays.join(",");
+
+  // Turn GeoNode overlay layers on/off without reloading the map
+  useEffect(() => {
+    if (webViewRef && typeof webViewRef === 'object' && 'current' in webViewRef && webViewRef.current) {
+      webViewRef.current.injectJavaScript(
+        `if (window.setOverlays) { window.setOverlays(${JSON.stringify(activeOverlaysKey ? activeOverlaysKey.split(",") : [])}); } true;`
+      );
+    }
+  }, [activeOverlaysKey, webViewRef]);
 
   // Calculate zoom level based on radius (max 500km)
   const getZoomForRadius = useCallback((radiusKm: number): number => {
@@ -203,6 +220,87 @@ const InteractiveMap = React.forwardRef((
             }).addTo(map);
 
             ${tileLayer}.addTo(map);
+
+            // ---- GeoNode overlay layers (OSM roads, APMC, ERTC) ----
+            map.createPane('geonodePane');
+            map.getPane('geonodePane').style.zIndex = 350;
+            var OVERLAY_DEFS = ${JSON.stringify(AVAILABLE_OVERLAYS)};
+            var WMS_URL = ${JSON.stringify(GEONODE_WMS_URL)};
+            var overlayLayers = {};
+            var activeOverlayIds = [];
+
+            OVERLAY_DEFS.forEach(function(def) {
+              overlayLayers[def.id] = L.tileLayer.wms(WMS_URL, {
+                layers: def.layer,
+                format: 'image/png',
+                transparent: true,
+                version: '1.1.1',
+                exceptions: 'application/vnd.ogc.se_blank',
+                tiled: true,
+                pane: 'geonodePane',
+                opacity: def.opacity || 1,
+                minZoom: def.minZoom || 0,
+                maxZoom: 20,
+                attribution: 'CommunityGIS'
+              });
+            });
+
+            window.setOverlays = function(ids) {
+              activeOverlayIds = ids || [];
+              OVERLAY_DEFS.forEach(function(def) {
+                var layer = overlayLayers[def.id];
+                var on = activeOverlayIds.indexOf(def.id) !== -1;
+                if (on && !map.hasLayer(layer)) layer.addTo(map);
+                if (!on && map.hasLayer(layer)) map.removeLayer(layer);
+              });
+            };
+            window.setOverlays(${JSON.stringify(activeOverlaysRef.current)});
+
+            function escapeHtml(v) {
+              return String(v).replace(/[&<>"']/g, function(c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+              });
+            }
+
+            // Tap on the map: show details of the nearest APMC / ERTC point
+            map.on('click', function(e) {
+              var queryLayers = OVERLAY_DEFS.filter(function(def) {
+                return def.identifiable && activeOverlayIds.indexOf(def.id) !== -1;
+              }).map(function(def) { return def.layer; });
+              if (queryLayers.length === 0) return;
+
+              var size = map.getSize();
+              var point = map.latLngToContainerPoint(e.latlng, map.getZoom());
+              var params = {
+                service: 'WMS', version: '1.1.1', request: 'GetFeatureInfo',
+                layers: queryLayers.join(','), query_layers: queryLayers.join(','),
+                styles: '', srs: 'EPSG:4326', bbox: map.getBounds().toBBoxString(),
+                width: size.x, height: size.y, x: Math.round(point.x), y: Math.round(point.y),
+                info_format: 'application/json', feature_count: 1, buffer: 15
+              };
+              var url = WMS_URL + L.Util.getParamString(params, WMS_URL);
+
+              fetch(url).then(function(r) { return r.json(); }).then(function(data) {
+                if (!data || !data.features || data.features.length === 0) return;
+                var f = data.features[0];
+                var props = f.properties || {};
+                var typeName = String(f.id || '').split('.')[0];
+                var def = OVERLAY_DEFS.filter(function(d) { return d.layer.split(':').pop() === typeName; })[0];
+                var heading = def ? def.id.toUpperCase() : typeName.replace(/_/g, ' ');
+                var rows = Object.keys(props).filter(function(k) {
+                  var v = props[k];
+                  return v !== null && v !== '' && typeof v !== 'object' && !/^(fid|ogc_fid|id|gid|geom|the_geom|objectid)$/i.test(k);
+                }).slice(0, 8).map(function(k) {
+                  return '<tr><td style="color:#666;padding-right:6px;vertical-align:top;">' + escapeHtml(k) + '</td><td><b>' + escapeHtml(props[k]) + '</b></td></tr>';
+                }).join('');
+                L.popup({ maxWidth: 260 })
+                  .setLatLng(e.latlng)
+                  .setContent('<div style="font-family: Arial, sans-serif; font-size: 12px;"><div style="font-weight:bold;color:#1F4E3D;margin-bottom:4px;">' + escapeHtml(heading) + '</div><table>' + rows + '</table></div>')
+                  .openOn(map);
+              }).catch(function(err) {
+                console.log('Overlay info lookup failed', err);
+              });
+            });
             console.log('Map initialized successfully');
 
             // Add draggable search location marker (blue pin)

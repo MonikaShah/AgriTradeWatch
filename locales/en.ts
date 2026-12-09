@@ -256,6 +256,13 @@ export const en = {
     insightsMayBeLessReliable: "insights may be less reliable",
     noDataForInsights: "No data available for market insights. Try a different date range or crop.",
     endDateMustBeAfterStartDate: "End date must be after start date",
+
+    // GeoNode map overlay layers
+    mapLayers: "Map Layers",
+    overlayRoads: "Roads (OSM)",
+    overlayApmc: "APMC Markets",
+    overlayErtc: "ERTC Centres",
+    overlayTapHint: "Tap a market on the map to see its details",
   },
 
   // Stats Screen

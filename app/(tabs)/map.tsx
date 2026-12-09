@@ -17,6 +17,8 @@ import { useTranslation } from "@/hooks/useTranslation";
 // Components
 import MapHeader from "@/components/map/MapHeader";
 import InteractiveMap from "@/components/map/InteractiveMap";
+import MapOverlayToggles from "@/components/map/MapOverlayToggles";
+import { OverlayId } from "@/constants/mapOverlays";
 import MapLegend from "@/components/map/MapLegend";
 import PriceChart from "@/components/map/PriceChart";
 import CropSelectionModal from "@/components/map/CropSelectionModal";
@@ -1182,6 +1184,14 @@ const MapScreen = () => {
     updateState({ selectedMapType: mapType });
   }, [updateState]);
 
+  // GeoNode overlay layers (OSM roads, APMC, ERTC), all off by default
+  const [activeOverlays, setActiveOverlays] = useState<OverlayId[]>([]);
+  const handleToggleOverlay = useCallback((id: OverlayId) => {
+    setActiveOverlays((prev) =>
+      prev.includes(id) ? prev.filter((o) => o !== id) : [...prev, id]
+    );
+  }, []);
+
   const handleSaveFavoriteLocation = useCallback(() => {
     if (state.markerPosition) {
       const newFavorites = [...state.favoriteLocations, state.markerPosition];
@@ -1325,6 +1335,7 @@ const MapScreen = () => {
               radius={state.radius}
               selectedCrop={state.selectedCrop}
               selectedMapType={state.selectedMapType}
+              activeOverlays={activeOverlays}
               onMarkerMove={handleMarkerMove}
             />
             <View style={mapStyles.mapInstructions}>
@@ -1333,6 +1344,10 @@ const MapScreen = () => {
               </Text>
             </View>
           </View>
+          <MapOverlayToggles
+            activeOverlays={activeOverlays}
+            onToggle={handleToggleOverlay}
+          />
           <OfflineIndicator />
           <MapLegend selectedCrop={state.selectedCrop} radius={state.radius} />
           <View style={mapStyles.priceDisplaySection}>

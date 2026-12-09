@@ -259,6 +259,13 @@ export const hi: TranslationKeys = {
     insightsMayBeLessReliable: "अंतर्दृष्टि कम विश्वसनीय हो सकती है",
     noDataForInsights: "बाजार अंतर्दृष्टि के लिए कोई डेटा उपलब्ध नहीं है। एक अलग तिथि सीमा या फसल का प्रयास करें।",
     endDateMustBeAfterStartDate: "समाप्ति तिथि प्रारंभ तिथि के बाद होनी चाहिए",
+
+    // GeoNode map overlay layers
+    mapLayers: "मानचित्र परतें",
+    overlayRoads: "सड़कें (OSM)",
+    overlayApmc: "APMC मंडियाँ",
+    overlayErtc: "ERTC केंद्र",
+    overlayTapHint: "विवरण देखने के लिए मानचित्र पर किसी मंडी पर टैप करें",
   },
 
   // Stats Screen
