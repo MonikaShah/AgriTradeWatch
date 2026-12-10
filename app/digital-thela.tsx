@@ -21,6 +21,10 @@ import { useGlobal } from "@/context/global-provider";
 import DigitalThelaMap from "@/components/map/DigitalThelaMap";
 import FodderMarket from "@/components/fodder/FodderMarket";
 import { useCommodities } from "@/hooks/useCommodities";
+import { useVoiceOver } from "@/hooks/useVoiceOver";
+import { VoiceGuideButton } from "@/components/voice/VoiceOver";
+import { MicButton } from "@/components/voice/SpeechInput";
+import { matchCommodity } from "@/utils/speechMatch";
 
 // Types
 interface DTEntry {
@@ -177,6 +181,20 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
   },
+  pickerLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingRight: 8,
+    paddingTop: 4,
+  },
+  voiceFab: {
+    position: "absolute",
+    bottom: 44,
+    right: 16,
+    zIndex: 1000,
+    elevation: 10,
+  },
   fabContainer: {
     position: "absolute",
     bottom: 36,
@@ -249,6 +267,7 @@ const styles = StyleSheet.create({
 const DigitalThela: React.FC = () => {
   const navigation = useNavigation<any>();
   const { t } = useTranslation();
+  const { vo, fill } = useVoiceOver();
   const { userRole, currentLocation } = useGlobal();
 
   // Check if user can add produce (only farmers and retailers)
@@ -374,6 +393,50 @@ const DigitalThela: React.FC = () => {
     );
   }, [categoryEntries, selectedCommodity]);
 
+  // Voice-over: a spoken guide to this screen plus the first few listings
+  const VO_MAX_ITEMS = 5;
+  const voGuide = useMemo(() => {
+    const d = vo.digitalThela;
+    if (category === "fodder") {
+      return [
+        fill(d.fodderIntro, { addToCart: t.fodder.addToCart }),
+        canAddProduce ? d.fodderAdd : "",
+      ];
+    }
+    const items = filteredEntries.slice(0, VO_MAX_ITEMS).map((entry) =>
+      fill(d.item, {
+        seller: entry.username_id,
+        commodity: entry.sale_commodity,
+        variety: entry.variety_name,
+        quantity: entry.quantity_for_sale,
+        unit: entry.unit,
+        cost: entry.cost,
+      })
+    );
+    return [
+      d.intro,
+      d.categories,
+      d.filter,
+      d.map,
+      canAddProduce ? d.addButton : "",
+      filteredEntries.length > 0
+        ? fill(d.count, { count: filteredEntries.length })
+        : d.noListings,
+      ...items,
+    ];
+  }, [vo, fill, t, category, canAddProduce, filteredEntries]);
+
+  const renderVoiceButton = () => (
+    <View style={styles.voiceFab} collapsable={false}>
+      <VoiceGuideButton
+        id={`thela-guide-${category}`}
+        text={voGuide}
+        variant="solid"
+        color={category === "fodder" ? "#2E7D32" : "#7B1FA2"}
+      />
+    </View>
+  );
+
   const handleCategoryChange = useCallback((next: Category) => {
     setCategory(next);
     setSelectedCommodity(null);
@@ -443,6 +506,7 @@ const DigitalThela: React.FC = () => {
       <SafeAreaView style={styles.container}>
         {renderCategoryBar(true)}
         <FodderMarket onOpenCart={openFodderCart} />
+        {renderVoiceButton()}
         {canAddProduce && (
           <View style={styles.fabContainer} collapsable={false}>
             <TouchableOpacity
@@ -498,7 +562,18 @@ const DigitalThela: React.FC = () => {
       {/* Commodity Picker */}
       {commodities.length > 0 && (
         <View style={styles.pickerContainer}>
-          <Text style={styles.pickerLabel}>Select Commodity</Text>
+          <View style={styles.pickerLabelRow}>
+            <Text style={styles.pickerLabel}>Select Commodity</Text>
+            <MicButton
+              id="mic-thela-commodity"
+              hints={commodities}
+              pick={(spoken) => {
+                const match = matchCommodity(spoken, commodities);
+                if (match) setSelectedCommodity(match);
+                return !!match;
+              }}
+            />
+          </View>
           <Picker
             selectedValue={selectedCommodity}
             onValueChange={(value) => setSelectedCommodity(value)}
@@ -576,6 +651,8 @@ const DigitalThela: React.FC = () => {
           />
         </View>
       )}
+
+      {renderVoiceButton()}
 
       {/* Floating Add Button - only for farmers and retailers */}
       {canAddProduce && (

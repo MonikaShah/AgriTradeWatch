@@ -26,12 +26,19 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { COMMODITIES, DAMAGE_UNITS, DAMAGE_PLACE } from "@/constants/appConstants";
 import { DamageCropFormData } from "@/types/api";
 import { sanitizeDecimalInput, parseDecimal } from "@/utils/decimalInput";
+import { useVoiceOver } from "@/hooks/useVoiceOver";
+import { SpeakableLabel, VoiceGuideButton } from "@/components/voice/VoiceOver";
+import { useSpeechToText } from "@/hooks/useSpeechToText";
+import { micIcon, appendTo, numberInto, MicButton } from "@/components/voice/SpeechInput";
+import { matchCommodity, matchSpokenOption, UNIT_ALIASES } from "@/utils/speechMatch";
 
 const DamageCrop: React.FC = () => {
   const navigation = useNavigation();
   // const { mainUser, setIsLoading, currentLocation, isLogged, userRole } = useGlobal();
   const { setIsLoading, currentLocation, isLogged, userRole } = useGlobal();
   const { t } = useTranslation();
+  const { vo, fill } = useVoiceOver();
+  const stt = useSpeechToText();
   const { isLandscape, width } = useOrientation() as any;
   const styles = useMemo(
     () => createCropsStyles(isLandscape, width),
@@ -282,6 +289,25 @@ const DamageCrop: React.FC = () => {
     }
   };
 
+  // Voice-over text in the current language
+  const voButtons = {
+    camera: t.damageCrop.takePhoto,
+    gallery: t.damageCrop.fromGallery,
+    submit: t.damageCrop.submitDamageReport,
+  };
+  const voPhoto = fill(vo.damageCrop.photo, voButtons);
+  const voGuide = [
+    vo.damageCrop.intro,
+    vo.damageCrop.commodity,
+    vo.damageCrop.amount,
+    vo.damageCrop.unit,
+    vo.damageCrop.place,
+    vo.damageCrop.date,
+    vo.damageCrop.remarks,
+    voPhoto,
+    fill(vo.damageCrop.submit, voButtons),
+  ];
+
   return (
     <SafeAreaView style={styles.container}>
       <LinearGradient colors={["#f8fffe", "#eafbe7"]} style={styles.gradientBackground}>
@@ -296,6 +322,12 @@ const DamageCrop: React.FC = () => {
               <LinearGradient colors={["#FF6B6B", "#E63946"]} style={styles.headerGradient}>
                 <Text style={styles.headerTitle}>{t.damageCrop.header}</Text>
                 <Text style={styles.headerSubtitle}>{t.damageCrop.damageInformation}</Text>
+                <VoiceGuideButton
+                  id="damage-guide"
+                  text={voGuide}
+                  color="#E63946"
+                  style={{ alignSelf: "center", marginTop: 12 }}
+                />
               </LinearGradient>
             </View>
           </View>
@@ -304,7 +336,26 @@ const DamageCrop: React.FC = () => {
           <View style={styles.formSection}>
             {/* Commodity Picker */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>{t.damageCrop.selectCommodity}</Text>
+              <SpeakableLabel
+                id="damage-commodity"
+                speak={vo.damageCrop.commodity}
+                style={styles.label}
+                color="#E63946"
+                extra={
+                  <MicButton
+                    id="mic-damage-commodity"
+                    color="#E63946"
+                    hints={commodityList}
+                    pick={(spoken) => {
+                      const match = matchCommodity(spoken, commodityList);
+                      if (match) updateField("commodity", match.toLowerCase());
+                      return !!match;
+                    }}
+                  />
+                }
+              >
+                {t.damageCrop.selectCommodity}
+              </SpeakableLabel>
               <View style={[styles.pickerContainer, { backgroundColor: "#fff" }]}>
                 <Picker
                   selectedValue={formData.commodity}
@@ -337,11 +388,19 @@ const DamageCrop: React.FC = () => {
 
             {/* Damage Amount */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>{t.damageCrop.damageAmount}</Text>
+              <SpeakableLabel id="damage-amount" speak={vo.damageCrop.amount} style={styles.label} color="#E63946">
+                {t.damageCrop.damageAmount}
+              </SpeakableLabel>
               <TextInput
                 mode="outlined"
                 value={formData.damage}
                 onChangeText={(value) => updateField("damage", sanitizeDecimalInput(value))}
+                right={micIcon(
+                  stt,
+                  "mic-damage-amount",
+                  numberInto((v) => updateField("damage", v), sanitizeDecimalInput),
+                  "#E63946"
+                )}
                 placeholder={t.damageCrop.enterDamageAmount}
                 keyboardType="decimal-pad"
                 style={styles.textInput}
@@ -352,7 +411,29 @@ const DamageCrop: React.FC = () => {
 
             {/* Unit Picker */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>{t.damageCrop.selectUnit}</Text>
+              <SpeakableLabel
+                id="damage-unit"
+                speak={vo.damageCrop.unit}
+                style={styles.label}
+                color="#E63946"
+                extra={
+                  <MicButton
+                    id="mic-damage-unit"
+                    color="#E63946"
+                    pick={(spoken) => {
+                      const match = matchSpokenOption(
+                        spoken,
+                        DAMAGE_UNITS.map((u) => u.id),
+                        (id) => UNIT_ALIASES[id] || []
+                      );
+                      if (match) updateField("unit", match);
+                      return !!match;
+                    }}
+                  />
+                }
+              >
+                {t.damageCrop.selectUnit}
+              </SpeakableLabel>
               <View style={[styles.pickerContainer, { backgroundColor: "#fff" }]}>
                 <Picker
                   selectedValue={formData.unit}
@@ -378,7 +459,9 @@ const DamageCrop: React.FC = () => {
 
             {/* Place Damage Picker */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>{t.damageCrop.placeDamage}</Text>
+              <SpeakableLabel id="damage-place" speak={vo.damageCrop.place} style={styles.label} color="#E63946">
+                {t.damageCrop.placeDamage}
+              </SpeakableLabel>
               <View style={[styles.pickerContainer, { backgroundColor: "#fff" }]}>
                 <Picker
                   selectedValue={formData.place_damage}
@@ -404,7 +487,9 @@ const DamageCrop: React.FC = () => {
 
             {/* Damage Date */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>{t.damageCrop.damageDate}</Text>
+              <SpeakableLabel id="damage-date" speak={vo.damageCrop.date} style={styles.label} color="#E63946">
+                {t.damageCrop.damageDate}
+              </SpeakableLabel>
               <TouchableOpacity
                 style={styles.datePickerButton}
                 onPress={() => setShowDamageDatePicker(true)}
@@ -425,11 +510,19 @@ const DamageCrop: React.FC = () => {
 
             {/* Remarks */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>{t.damageCrop.remarks}</Text>
+              <SpeakableLabel id="damage-remarks" speak={vo.damageCrop.remarks} style={styles.label} color="#E63946">
+                {t.damageCrop.remarks}
+              </SpeakableLabel>
               <TextInput
                 mode="outlined"
                 value={formData.remarks}
                 onChangeText={(value) => updateField("remarks", value)}
+                right={micIcon(
+                  stt,
+                  "mic-damage-remarks",
+                  appendTo(formData.remarks, (v) => updateField("remarks", v)),
+                  "#E63946"
+                )}
                 placeholder={t.damageCrop.enterRemarks}
                 multiline
                 numberOfLines={4}
@@ -441,7 +534,9 @@ const DamageCrop: React.FC = () => {
 
             {/* Photo Section */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>{t.damageCrop.addPhoto}</Text>
+              <SpeakableLabel id="damage-photo" speak={voPhoto} style={styles.label} color="#E63946">
+                {t.damageCrop.addPhoto}
+              </SpeakableLabel>
               <Text style={styles.helperText}>{t.damageCrop.addPhotoMessage}</Text>
 
               <View style={styles.photoButtonsContainer}>

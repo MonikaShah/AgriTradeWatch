@@ -32,6 +32,11 @@ import {
   CROP_UNITS,
 } from "@/constants/appConstants";
 import { sanitizeDecimalInput, parseDecimal } from "@/utils/decimalInput";
+import { useVoiceOver, stopSpeaking } from "@/hooks/useVoiceOver";
+import { SpeakableLabel, VoiceGuideButton } from "@/components/voice/VoiceOver";
+import { useSpeechToText } from "@/hooks/useSpeechToText";
+import { micIcon, replaceWith, appendTo, numberInto, MicButton } from "@/components/voice/SpeechInput";
+import { matchCommodity, matchSpokenOption, UNIT_ALIASES } from "@/utils/speechMatch";
 
 // Types
 interface ProduceFormState {
@@ -369,6 +374,8 @@ const LOCATION_DATA: LocationData = JSON.parse('{\u0022Maharashtra\u0022: {\u002
 const AddProduce: React.FC = () => {
   const navigation = useNavigation();
   const { t } = useTranslation();
+  const { vo, fill } = useVoiceOver();
+  const stt = useSpeechToText();
 
   const { currentLocation, setIsLoading, isLogged } = useGlobal();
 
@@ -668,6 +675,7 @@ const availableTehsils = useMemo(() => {
 
   // Voice recording functions
   const startRecording = useCallback(async () => {
+    stopSpeaking(); // don't record the voice-over
     try {
       const permission = await Audio.requestPermissionsAsync();
       if (!permission.granted) {
@@ -946,6 +954,37 @@ const availableTehsils = useMemo(() => {
     );
   }
 
+  // Voice-over text in the current language
+  const voButtons = {
+    confirm: t.ui.confirmLocation,
+    start: t.digitalThela.startRecording || "Start Recording",
+    stop: t.digitalThela.stopRecording || "Stop Recording",
+    camera: t.digitalThela.takePhoto || "Take Photo",
+    gallery: t.ui.chooseFromGallery,
+    submit: t.digitalThela.submitProduce || "Submit Produce",
+  };
+  const voText = {
+    ...vo.addProduce,
+    map: fill(vo.addProduce.map, voButtons),
+    voiceNote: fill(vo.addProduce.voiceNote, voButtons),
+    photo: fill(vo.addProduce.photo, voButtons),
+    submit: fill(vo.addProduce.submit, voButtons),
+  };
+  const voGuide = [
+    voText.intro,
+    voText.commodity,
+    voText.variety,
+    voText.quantity,
+    voText.cost,
+    voText.unit,
+    voText.location,
+    voText.map,
+    voText.description,
+    voText.voiceNote,
+    voText.photo,
+    voText.submit,
+  ];
+
   return (
     <SafeAreaView style={styles.container}>
       <LinearGradient colors={["#f8fffe", "#eafbe7"]} style={styles.gradient}>
@@ -956,9 +995,10 @@ const availableTehsils = useMemo(() => {
               style={styles.headerGradient}
             >
               <Ionicons name="add-circle" size={32} color="#fff" />
-              <Text style={styles.headerTitle}>
+              <Text style={[styles.headerTitle, { flex: 1 }]}>
                 {t.digitalThela.addProduce || "Add Produce Details"}
               </Text>
+              <VoiceGuideButton id="produce-guide" text={voGuide} color="#7B1FA2" />
             </LinearGradient>
           </View>
 
@@ -970,9 +1010,24 @@ const availableTehsils = useMemo(() => {
 
               {/* Commodity Picker */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
+                <SpeakableLabel
+                  id="produce-commodity"
+                  speak={voText.commodity}
+                  style={styles.inputLabel}
+                  extra={
+                    <MicButton
+                      id="mic-produce-commodity"
+                      hints={[...COMMODITIES]}
+                      pick={(spoken) => {
+                        const match = matchCommodity(spoken, COMMODITIES);
+                        if (match) updateField("sale_commodity", match.toLowerCase());
+                        return !!match;
+                      }}
+                    />
+                  }
+                >
                   {t.digitalThela.selectCommodity || "Commodity"} *
-                </Text>
+                </SpeakableLabel>
                 <View style={[styles.pickerContainer, { backgroundColor: "#fff" }]}>
                   <Picker
                     selectedValue={formData.sale_commodity}
@@ -1010,14 +1065,15 @@ const availableTehsils = useMemo(() => {
               {/* New Commodity (Optional) - Only shown when "Other" is selected */}
               {formData.sale_commodity === "other" && (
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>
+                  <SpeakableLabel id="produce-newCommodity" speak={voText.newCommodity} style={styles.inputLabel}>
                     {t.ui.newCommodityOptional}
-                  </Text>
+                  </SpeakableLabel>
                   <TextInput
                     style={styles.textInput}
                     mode="outlined"
                     value={formData.new_commodity}
                     onChangeText={(value) => updateField("new_commodity", value)}
+                    right={micIcon(stt, "mic-produce-new-commodity", replaceWith((v) => updateField("new_commodity", v)))}
                     placeholder={t.ui.enterNewCommodity}
                     outlineColor="#E0E0E0"
                     activeOutlineColor="#9C27B0"
@@ -1027,14 +1083,15 @@ const availableTehsils = useMemo(() => {
 
               {/* Variety Name */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
+                <SpeakableLabel id="produce-variety" speak={voText.variety} style={styles.inputLabel}>
                   {t.digitalThela.varietyName || "Variety Name"} *
-                </Text>
+                </SpeakableLabel>
                 <TextInput
                   style={styles.textInput}
                   mode="outlined"
                   value={formData.variety_name}
                   onChangeText={(value) => updateField("variety_name", value)}
+                  right={micIcon(stt, "mic-produce-variety", replaceWith((v) => updateField("variety_name", v)))}
                   placeholder={t.digitalThela.enterVarietyName || "Enter variety name"}
                   outlineColor="#E0E0E0"
                   activeOutlineColor="#9C27B0"
@@ -1043,9 +1100,9 @@ const availableTehsils = useMemo(() => {
 
               {/* Quantity for Sale */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
+                <SpeakableLabel id="produce-quantity" speak={voText.quantity} style={styles.inputLabel}>
                   {t.digitalThela.quantityForSale || "Quantity for Sale"} *
-                </Text>
+                </SpeakableLabel>
                 <TextInput
                   style={styles.textInput}
                   mode="outlined"
@@ -1053,6 +1110,11 @@ const availableTehsils = useMemo(() => {
                   onChangeText={(value) =>
                     updateField("quantity_for_sale", sanitizeDecimalInput(value))
                   }
+                  right={micIcon(
+                    stt,
+                    "mic-produce-quantity",
+                    numberInto((v) => updateField("quantity_for_sale", v), sanitizeDecimalInput)
+                  )}
                   placeholder={t.digitalThela.enterQuantity || "Enter quantity"}
                   keyboardType="decimal-pad"
                   outlineColor="#E0E0E0"
@@ -1062,14 +1124,19 @@ const availableTehsils = useMemo(() => {
 
               {/* Cost per Unit */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
+                <SpeakableLabel id="produce-cost" speak={voText.cost} style={styles.inputLabel}>
                   {t.digitalThela.costPerUnit || "Cost per Unit"} *
-                </Text>
+                </SpeakableLabel>
                 <TextInput
                   style={styles.textInput}
                   mode="outlined"
                   value={formData.cost}
                   onChangeText={(value) => updateField("cost", sanitizeDecimalInput(value))}
+                  right={micIcon(
+                    stt,
+                    "mic-produce-cost",
+                    numberInto((v) => updateField("cost", v), sanitizeDecimalInput)
+                  )}
                   placeholder={t.digitalThela.enterCostPerUnit || "Enter cost per unit"}
                   keyboardType="decimal-pad"
                   outlineColor="#E0E0E0"
@@ -1079,9 +1146,27 @@ const availableTehsils = useMemo(() => {
 
               {/* Unit Picker */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
+                <SpeakableLabel
+                  id="produce-unit"
+                  speak={voText.unit}
+                  style={styles.inputLabel}
+                  extra={
+                    <MicButton
+                      id="mic-produce-unit"
+                      pick={(spoken) => {
+                        const match = matchSpokenOption(
+                          spoken,
+                          CROP_UNITS.map((u) => u.id),
+                          (id) => UNIT_ALIASES[id] || []
+                        );
+                        if (match) updateField("unit", match);
+                        return !!match;
+                      }}
+                    />
+                  }
+                >
                   {t.digitalThela.selectUnit || "Unit"} *
-                </Text>
+                </SpeakableLabel>
                 <View style={[styles.pickerContainer, { backgroundColor: "#fff" }]}>
                   <Picker
                     selectedValue={formData.unit}
@@ -1111,7 +1196,7 @@ const availableTehsils = useMemo(() => {
 
               {/* State Picker */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>{t.ui.state}</Text>
+                <SpeakableLabel id="produce-location" speak={voText.location} style={styles.inputLabel}>{t.ui.state}</SpeakableLabel>
                 <View style={[styles.pickerContainer, { backgroundColor: "#fff" }]}>
                   <Picker
                     selectedValue={formData.state}
@@ -1181,9 +1266,9 @@ const availableTehsils = useMemo(() => {
 
               {/* Location Map */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
+                <SpeakableLabel id="produce-map" speak={voText.map} style={styles.inputLabel}>
                   {t.ui.dragMarkerHint}
-                </Text>
+                </SpeakableLabel>
                 {currentLocation && markerPosition && (
                   <>
                     <View style={styles.mapContainer}>
@@ -1220,14 +1305,19 @@ const availableTehsils = useMemo(() => {
 
               {/* Description */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
+                <SpeakableLabel id="produce-description" speak={voText.description} style={styles.inputLabel}>
                   {t.digitalThela.description || "Description (Optional)"}
-                </Text>
+                </SpeakableLabel>
                 <TextInput
                   style={[styles.textInput, { minHeight: 80 }]}
                   mode="outlined"
                   value={formData.description}
                   onChangeText={(value) => updateField("description", value)}
+                  right={micIcon(
+                    stt,
+                    "mic-produce-description",
+                    appendTo(formData.description, (v) => updateField("description", v))
+                  )}
                   placeholder={t.digitalThela.enterDescription || "Describe your produce (quality, freshness, etc.)"}
                   outlineColor="#E0E0E0"
                   activeOutlineColor="#9C27B0"
@@ -1238,9 +1328,9 @@ const availableTehsils = useMemo(() => {
 
               {/* Voice Description Section */}
               <View style={styles.voiceSection}>
-                <Text style={styles.inputLabel}>
+                <SpeakableLabel id="produce-voiceNote" speak={voText.voiceNote} style={styles.inputLabel}>
                   {t.digitalThela.voiceDescription || "Voice Description (Optional)"}
-                </Text>
+                </SpeakableLabel>
                 <Text style={styles.imageHelpText}>
                   {t.digitalThela.voiceDescriptionHelp || "Record a voice message describing your produce"}
                 </Text>
@@ -1301,9 +1391,9 @@ const availableTehsils = useMemo(() => {
 
               {/* Photo Section */}
               <View style={styles.imageSection}>
-                <Text style={styles.inputLabel}>
+                <SpeakableLabel id="produce-photo" speak={voText.photo} style={styles.inputLabel}>
                   {t.digitalThela.addPhotoVideo || "Photo / Video (optional)"}
-                </Text>
+                </SpeakableLabel>
                 <Text style={styles.imageHelpText}>
                   {t.digitalThela.addPhotoVideoMessage ||
                     "Add a photo to help buyers see your produce"}

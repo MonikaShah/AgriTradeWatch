@@ -1,0 +1,388 @@
+diff --git a/app/(tabs)/map.tsx b/app/(tabs)/map.tsx
+index 2e8902e..383c191 100644
+--- a/app/(tabs)/map.tsx
++++ b/app/(tabs)/map.tsx
+@@ -17,6 +17,8 @@ import { useTranslation } from "@/hooks/useTranslation";
+ // Components
+ import MapHeader from "@/components/map/MapHeader";
+ import InteractiveMap from "@/components/map/InteractiveMap";
++import MapOverlayToggles from "@/components/map/MapOverlayToggles";
++import { OverlayId } from "@/constants/mapOverlays";
+ import MapLegend from "@/components/map/MapLegend";
+ import PriceChart from "@/components/map/PriceChart";
+ import CropSelectionModal from "@/components/map/CropSelectionModal";
+@@ -1182,6 +1184,14 @@ const MapScreen = () => {
+     updateState({ selectedMapType: mapType });
+   }, [updateState]);
+ 
++  // GeoNode overlay layers (OSM roads, APMC, ERTC), all off by default
++  const [activeOverlays, setActiveOverlays] = useState<OverlayId[]>([]);
++  const handleToggleOverlay = useCallback((id: OverlayId) => {
++    setActiveOverlays((prev) =>
++      prev.includes(id) ? prev.filter((o) => o !== id) : [...prev, id]
++    );
++  }, []);
++
+   const handleSaveFavoriteLocation = useCallback(() => {
+     if (state.markerPosition) {
+       const newFavorites = [...state.favoriteLocations, state.markerPosition];
+@@ -1325,6 +1335,7 @@ const MapScreen = () => {
+               radius={state.radius}
+               selectedCrop={state.selectedCrop}
+               selectedMapType={state.selectedMapType}
++              activeOverlays={activeOverlays}
+               onMarkerMove={handleMarkerMove}
+             />
+             <View style={mapStyles.mapInstructions}>
+@@ -1333,6 +1344,10 @@ const MapScreen = () => {
+               </Text>
+             </View>
+           </View>
++          <MapOverlayToggles
++            activeOverlays={activeOverlays}
++            onToggle={handleToggleOverlay}
++          />
+           <OfflineIndicator />
+           <MapLegend selectedCrop={state.selectedCrop} radius={state.radius} />
+           <View style={mapStyles.priceDisplaySection}>
+diff --git a/components/map/InteractiveMap.tsx b/components/map/InteractiveMap.tsx
+index 09b88b3..11e1ac8 100644
+--- a/components/map/InteractiveMap.tsx
++++ b/components/map/InteractiveMap.tsx
+@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useCallback, useEffect, ForwardedRef } from "re
+ import { View, Text } from "react-native";
+ import WebView from "react-native-webview";
+ import { MAP_CONFIG } from "@/constants/mapConfig";
++import { AVAILABLE_OVERLAYS, GEONODE_WMS_URL, OverlayId } from "@/constants/mapOverlays";
+ import { mapStyles } from "./mapStyles";
+ 
+ // Type definitions
+@@ -34,6 +35,7 @@ interface InteractiveMapProps {
+   radius: number;
+   selectedCrop: string;
+   selectedMapType: string;
++  activeOverlays?: OverlayId[];
+   onMarkerMove: (position: MarkerPosition) => void;
+ }
+ 
+@@ -50,6 +52,7 @@ const InteractiveMap = React.forwardRef((
+     radius,
+     selectedCrop,
+     selectedMapType,
++    activeOverlays = [],
+     onMarkerMove,
+   }: InteractiveMapProps,
+   ref: ForwardedRef<WebView>
+@@ -58,6 +61,20 @@ const InteractiveMap = React.forwardRef((
+   const localWebViewRef = useRef<WebView>(null);
+   const webViewRef = ref || localWebViewRef;
+ 
++  // Latest overlay selection, read when the map HTML is (re)built so a reload keeps the layers on
++  const activeOverlaysRef = useRef<OverlayId[]>(activeOverlays);
++  activeOverlaysRef.current = activeOverlays;
++  const activeOverlaysKey = activeOverlays.join(",");
++
++  // Turn GeoNode overlay layers on/off without reloading the map
++  useEffect(() => {
++    if (webViewRef && typeof webViewRef === 'object' && 'current' in webViewRef && webViewRef.current) {
++      webViewRef.current.injectJavaScript(
++        `if (window.setOverlays) { window.setOverlays(${JSON.stringify(activeOverlaysKey ? activeOverlaysKey.split(",") : [])}); } true;`
++      );
++    }
++  }, [activeOverlaysKey, webViewRef]);
++
+   // Calculate zoom level based on radius (max 500km)
+   const getZoomForRadius = useCallback((radiusKm: number): number => {
+     if (radiusKm <= 1) return 14;
+@@ -202,6 +219,87 @@ const InteractiveMap = React.forwardRef((
+             ${tileLayer}.addTo(map);
+             console.log('Map initialized successfully');
+ 
++            // ---- GeoNode overlay layers (OSM roads, APMC, ERTC) ----
++            map.createPane('geonodePane');
++            map.getPane('geonodePane').style.zIndex = 350;
++            var OVERLAY_DEFS = ${JSON.stringify(AVAILABLE_OVERLAYS)};
++            var WMS_URL = ${JSON.stringify(GEONODE_WMS_URL)};
++            var overlayLayers = {};
++            var activeOverlayIds = [];
++
++            OVERLAY_DEFS.forEach(function(def) {
++              overlayLayers[def.id] = L.tileLayer.wms(WMS_URL, {
++                layers: def.layer,
++                format: 'image/png',
++                transparent: true,
++                version: '1.1.1',
++                exceptions: 'application/vnd.ogc.se_blank',
++                tiled: true,
++                pane: 'geonodePane',
++                opacity: def.opacity || 1,
++                minZoom: def.minZoom || 0,
++                maxZoom: 20,
++                attribution: 'CommunityGIS'
++              });
++            });
++
++            window.setOverlays = function(ids) {
++              activeOverlayIds = ids || [];
++              OVERLAY_DEFS.forEach(function(def) {
++                var layer = overlayLayers[def.id];
++                var on = activeOverlayIds.indexOf(def.id) !== -1;
++                if (on && !map.hasLayer(layer)) layer.addTo(map);
++                if (!on && map.hasLayer(layer)) map.removeLayer(layer);
++              });
++            };
++            window.setOverlays(${JSON.stringify(activeOverlaysRef.current)});
++
++            function escapeHtml(v) {
++              return String(v).replace(/[&<>"']/g, function(c) {
++                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
++              });
++            }
++
++            // Tap on the map: show details of the nearest APMC / ERTC point
++            map.on('click', function(e) {
++              var queryLayers = OVERLAY_DEFS.filter(function(def) {
++                return def.identifiable && activeOverlayIds.indexOf(def.id) !== -1;
++              }).map(function(def) { return def.layer; });
++              if (queryLayers.length === 0) return;
++
++              var size = map.getSize();
++              var point = map.latLngToContainerPoint(e.latlng, map.getZoom());
++              var params = {
++                service: 'WMS', version: '1.1.1', request: 'GetFeatureInfo',
++                layers: queryLayers.join(','), query_layers: queryLayers.join(','),
++                styles: '', srs: 'EPSG:4326', bbox: map.getBounds().toBBoxString(),
++                width: size.x, height: size.y, x: Math.round(point.x), y: Math.round(point.y),
++                info_format: 'application/json', feature_count: 1, buffer: 15
++              };
++              var url = WMS_URL + L.Util.getParamString(params, WMS_URL);
++
++              fetch(url).then(function(r) { return r.json(); }).then(function(data) {
++                if (!data || !data.features || data.features.length === 0) return;
++                var f = data.features[0];
++                var props = f.properties || {};
++                var typeName = String(f.id || '').split('.')[0];
++                var def = OVERLAY_DEFS.filter(function(d) { return d.layer.split(':').pop() === typeName; })[0];
++                var heading = def ? def.id.toUpperCase() : typeName.replace(/_/g, ' ');
++                var rows = Object.keys(props).filter(function(k) {
++                  var v = props[k];
++                  return v !== null && v !== '' && typeof v !== 'object' && !/^(fid|ogc_fid|id|gid|geom|the_geom|objectid)$/i.test(k);
++                }).slice(0, 8).map(function(k) {
++                  return '<tr><td style="color:#666;padding-right:6px;vertical-align:top;">' + escapeHtml(k) + '</td><td><b>' + escapeHtml(props[k]) + '</b></td></tr>';
++                }).join('');
++                L.popup({ maxWidth: 260 })
++                  .setLatLng(e.latlng)
++                  .setContent('<div style="font-family: Arial, sans-serif; font-size: 12px;"><div style="font-weight:bold;color:#1F4E3D;margin-bottom:4px;">' + escapeHtml(heading) + '</div><table>' + rows + '</table></div>')
++                  .openOn(map);
++              }).catch(function(err) {
++                console.log('Overlay info lookup failed', err);
++              });
++            });
++
+             // Add draggable search location marker (blue pin)
+             var searchMarker = L.marker([${latitude}, ${longitude}], {
+               draggable: true,
+diff --git a/components/map/MapOverlayToggles.tsx b/components/map/MapOverlayToggles.tsx
+new file mode 100644
+index 0000000..5963e7b
+--- /dev/null
++++ b/components/map/MapOverlayToggles.tsx
+@@ -0,0 +1,89 @@
++import React from "react";
++import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
++import { Ionicons } from "@expo/vector-icons";
++import { AVAILABLE_OVERLAYS, OverlayId } from "@/constants/mapOverlays";
++import { useTranslation } from "@/hooks/useTranslation";
++
++interface MapOverlayTogglesProps {
++  activeOverlays: OverlayId[];
++  onToggle: (id: OverlayId) => void;
++}
++
++const MapOverlayToggles = ({ activeOverlays, onToggle }: MapOverlayTogglesProps) => {
++  const { t } = useTranslation();
++
++  if (AVAILABLE_OVERLAYS.length === 0) return null;
++
++  return (
++    <View style={styles.container}>
++      <View style={styles.titleRow}>
++        <Ionicons name="layers-outline" size={16} color="#1F4E3D" />
++        <Text style={styles.title}>{t.map.mapLayers}</Text>
++      </View>
++      <View style={styles.chipRow}>
++        {AVAILABLE_OVERLAYS.map((overlay) => {
++          const active = activeOverlays.includes(overlay.id);
++          return (
++            <TouchableOpacity
++              key={overlay.id}
++              style={[styles.chip, active && styles.chipActive]}
++              onPress={() => onToggle(overlay.id)}
++              accessibilityRole="switch"
++              accessibilityState={{ checked: active }}
++            >
++              <View style={[styles.dot, { backgroundColor: overlay.color }]} />
++              <Text style={[styles.chipText, active && styles.chipTextActive]}>
++                {t.map[overlay.labelKey]}
++              </Text>
++              <Ionicons
++                name={active ? "eye" : "eye-off-outline"}
++                size={14}
++                color={active ? "#fff" : "#888"}
++              />
++            </TouchableOpacity>
++          );
++        })}
++      </View>
++      {activeOverlays.length > 0 && (
++        <Text style={styles.hint}>{t.map.overlayTapHint}</Text>
++      )}
++    </View>
++  );
++};
++
++const styles = StyleSheet.create({
++  container: {
++    backgroundColor: "#fff",
++    marginHorizontal: 16,
++    marginTop: 12,
++    padding: 12,
++    borderRadius: 12,
++    shadowColor: "#000",
++    shadowOpacity: 0.08,
++    shadowRadius: 4,
++    shadowOffset: { width: 0, height: 2 },
++    elevation: 2,
++  },
++  titleRow: { flexDirection: "row", alignItems: "center", marginBottom: 8 },
++  title: { marginLeft: 6, fontSize: 14, fontWeight: "600", color: "#1F4E3D" },
++  chipRow: { flexDirection: "row", flexWrap: "wrap" },
++  chip: {
++    flexDirection: "row",
++    alignItems: "center",
++    paddingHorizontal: 10,
++    paddingVertical: 6,
++    borderRadius: 16,
++    borderWidth: 1,
++    borderColor: "#49A760",
++    backgroundColor: "#fff",
++    marginRight: 8,
++    marginBottom: 6,
++  },
++  chipActive: { backgroundColor: "#49A760" },
++  dot: { width: 10, height: 10, borderRadius: 5, marginRight: 6, borderWidth: 1, borderColor: "#fff" },
++  chipText: { fontSize: 13, color: "#1F4E3D", marginRight: 6 },
++  chipTextActive: { color: "#fff", fontWeight: "600" },
++  hint: { fontSize: 11, color: "#666", marginTop: 2 },
++});
++
++export default MapOverlayToggles;
+diff --git a/constants/mapOverlays.ts b/constants/mapOverlays.ts
+new file mode 100644
+index 0000000..733a51f
+--- /dev/null
++++ b/constants/mapOverlays.ts
+@@ -0,0 +1,56 @@
++// External GIS overlay layers shown on the price map.
++// Served as WMS images by the CommunityGIS GeoServer (geonode.communitygis.in).
++//
++// To add or change a layer, edit OVERLAY_LAYERS below. `layer` is the
++// "workspace:name" shown on the dataset's page on geonode.communitygis.in.
++// A layer whose `layer` is empty is hidden from the app.
++//
++// NOTE: a layer only draws if it is public on GeoNode
++// (dataset > Share > "Anyone" can view). Private layers draw nothing.
++
++export const GEONODE_WMS_URL = "https://geonode.communitygis.in/geoserver/ows";
++
++export type OverlayId = "roads" | "apmc" | "ertc";
++
++export interface OverlayLayer {
++  id: OverlayId;
++  /** GeoServer layer name, e.g. "geonode:maharashtra_roads" */
++  layer: string;
++  /** Key in t.map used for the toggle label */
++  labelKey: "overlayRoads" | "overlayApmc" | "overlayErtc";
++  /** Colour of the toggle chip dot (match the layer style on GeoNode) */
++  color: string;
++  /** Point layers: tapping the map shows details of the nearest feature */
++  identifiable: boolean;
++  /** Hide below this zoom so big line layers don't slow the map */
++  minZoom?: number;
++  opacity?: number;
++}
++
++export const OVERLAY_LAYERS: OverlayLayer[] = [
++  {
++    id: "roads",
++    layer: "geonode:maharashtra_roads", // "OSM roads : October 2026 downloads"
++    labelKey: "overlayRoads",
++    color: "#E67E22",
++    identifiable: false,
++    minZoom: 8,
++    opacity: 0.85,
++  },
++  {
++    id: "apmc",
++    layer: "geonode:maha_apmc_master",
++    labelKey: "overlayApmc",
++    color: "#C0392B",
++    identifiable: true,
++  },
++];
++
++export const AVAILABLE_OVERLAYS = OVERLAY_LAYERS.filter((o) => !!o.layer);
+diff --git a/locales/en.ts b/locales/en.ts
+index 6a66c64..003702b 100644
+--- a/locales/en.ts
++++ b/locales/en.ts
+@@ -256,6 +256,13 @@ export const en = {
+     insightsMayBeLessReliable: "insights may be less reliable",
+     noDataForInsights: "No data available for market insights. Try a different date range or crop.",
+     endDateMustBeAfterStartDate: "End date must be after start date",
++
++    // GeoNode map overlay layers
++    mapLayers: "Map Layers",
++    overlayRoads: "Roads (OSM)",
++    overlayApmc: "APMC Markets",
+
++    overlayTapHint: "Tap a market on the map to see its details",
+   },
+ 
+   // Stats Screen
+diff --git a/locales/hi.ts b/locales/hi.ts
+index 62e7372..8f894fe 100644
+--- a/locales/hi.ts
++++ b/locales/hi.ts
+@@ -259,6 +259,13 @@ export const hi: TranslationKeys = {
+     insightsMayBeLessReliable: "अंतर्दृष्टि कम विश्वसनीय हो सकती है",
+     noDataForInsights: "बाजार अंतर्दृष्टि के लिए कोई डेटा उपलब्ध नहीं है। एक अलग तिथि सीमा या फसल का प्रयास करें।",
+     endDateMustBeAfterStartDate: "समाप्ति तिथि प्रारंभ तिथि के बाद होनी चाहिए",
++
++    // GeoNode map overlay layers
++    mapLayers: "मानचित्र परतें",
++    overlayRoads: "सड़कें (OSM)",
++    overlayApmc: "APMC मंडियाँ",
++    overlayErtc: "ERTC केंद्र",
++    overlayTapHint: "विवरण देखने के लिए मानचित्र पर किसी मंडी पर टैप करें",
+   },
+ 
+   // Stats Screen
+diff --git a/locales/mr.ts b/locales/mr.ts
+index 8e82754..6dfc1ea 100644
+--- a/locales/mr.ts
++++ b/locales/mr.ts
+@@ -260,6 +260,13 @@ export const mr: TranslationKeys = {
+     insightsMayBeLessReliable: "अंतर्दृष्टी कमी विश्वसनीय असू शकते",
+     noDataForInsights: "बाजार अंतर्दृष्टीसाठी डेटा उपलब्ध नाही. वेगळी दिनांक श्रेणी किंवा पिक वापरून पहा.",
+     endDateMustBeAfterStartDate: "समाप्ती दिनांक प्रारंभ दिनांकानंतर असणे आवश्यक आहे",
++
++    // GeoNode map overlay layers
++    mapLayers: "नकाशा स्तर",
++    overlayRoads: "रस्ते (OSM)",
++    overlayApmc: "APMC बाजार समित्या",
++    overlayErtc: "ERTC केंद्रे",
++    overlayTapHint: "तपशील पाहण्यासाठी नकाशावरील बाजारावर टॅप करा",
+   },
+ 
+   // Stats Screen
