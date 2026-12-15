@@ -92,7 +92,8 @@ const requestInterceptor = async (
   const isAuthEndpoint =
     config.url?.includes("/login/") ||
     config.url?.includes("/register/") ||
-    config.url?.includes("/token/");
+    config.url?.includes("/token/") ||
+    config.url?.includes("/password_reset/");
 
   if (!isAuthEndpoint) {
     const token = await getStoredToken();
@@ -104,25 +105,31 @@ const requestInterceptor = async (
     }
   }
 
-  // Add common headers (but don't override Content-Type if it's explicitly set to undefined for FormData)
+  // Add common headers. JSON bodies always get "Content-Type: application/json";
+  // without it fetch sends the stringified body as "text/plain;charset=UTF-8"
+  // and the server rejects it with 415 Unsupported Media Type.
+  // FormData bodies are left alone so fetch can set the multipart boundary.
+  const isFormData =
+    typeof FormData !== "undefined" && config.data instanceof FormData;
+
   const defaultHeaders: Record<string, string> = {
     Accept: "application/json",
   };
-
-  // Only add Content-Type if it's not explicitly set to undefined (for FormData)
-  if (!config.headers || config.headers["Content-Type"] !== undefined) {
+  if (!isFormData) {
     defaultHeaders["Content-Type"] = "application/json";
   }
 
-  config.headers = {
+  // Caller-supplied headers win over the defaults.
+  const mergedHeaders: Record<string, string | undefined> = {
     ...defaultHeaders,
     ...config.headers,
   };
 
-  // Remove undefined headers (for FormData support)
-  if (config.headers["Content-Type"] === undefined) {
-    delete config.headers["Content-Type"];
-  }
+  // A header explicitly set to undefined means "don't send it".
+  Object.keys(mergedHeaders).forEach((key) => {
+    if (mergedHeaders[key] === undefined) delete mergedHeaders[key];
+  });
+  config.headers = mergedHeaders as Record<string, string>;
 
   if (__DEV__) {
     console.log(

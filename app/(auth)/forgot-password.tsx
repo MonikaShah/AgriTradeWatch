@@ -18,7 +18,7 @@ import { loginStyles as styles } from "@/components/auth/LoginStyle";
 import { useGlobal } from "@/context/global-provider";
 import { useTranslation } from "@/hooks/useTranslation";
 import { authService } from "@/services";
-import { APIError } from "@/services/api";
+import { APIError } from "@/services";
 import { FormInput } from "@/components/auth/FormComponents";
 import GlobalLoader from "@/components/Loader";
 import illustration from "@/assets/images/workers-farm-activity-illustration 2.png";

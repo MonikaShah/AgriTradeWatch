@@ -8,6 +8,7 @@ import {
   apiWithRetry,
   setAuthToken,
   getStoredToken,
+  clearAuthToken,
   APIError,
   HTTP_STATUS,
 } from "./api-pro";
@@ -329,7 +330,10 @@ class AuthService {
 
   async logout(): Promise<void> {
     try {
-      // Clear stored tokens and user data
+      // Clear stored tokens and user data.
+      // clearAuthToken also resets the in-memory token, so requests made after
+      // logout (e.g. password reset) don't keep sending the old login token.
+      await clearAuthToken();
       await AsyncStorage.removeItem("auth_token");
       await AsyncStorage.removeItem("refresh_token");
       await AsyncStorage.removeItem("username");
