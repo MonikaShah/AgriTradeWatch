@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -18,7 +18,7 @@ import { TextInput } from "react-native-paper";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
-import { useNavigation, useFocusEffect } from "@react-navigation/native";
+import { useNavigation, useFocusEffect, useRoute } from "@react-navigation/native";
 
 import { useGlobal } from "@/context/global-provider";
 import { addCrop } from "@/components/cropsController";
@@ -168,6 +168,36 @@ useEffect(() => {
   }, [userRole]);
 
   
+  // Filled in by the MandiGo Assistant ("add onion price Rs 20 for me").
+  const route = useRoute<any>();
+  const assistantPrefill = route.params?.assistantPrefill as
+    | {
+        commodity?: string | null;
+        price?: string;
+        quantity?: string;
+        unit?: string | null;
+        reportingAs?: "buyer" | "seller" | null;
+        stamp?: number;
+      }
+    | undefined;
+  const appliedPrefillRef = useRef<number | null>(null);
+  useEffect(() => {
+    const p = assistantPrefill;
+    if (!p || !p.stamp || appliedPrefillRef.current === p.stamp) return;
+    const wanted = String(p.commodity || "").toLowerCase();
+    const match = cropItems.find((item: CropOption) => item.value.toLowerCase() === wanted);
+    if (wanted && !match && cropItems.length === 0) return; // crop list still loading
+    appliedPrefillRef.current = p.stamp;
+    setForm((f) => ({
+      ...f,
+      name: match ? match.value : f.name,
+      pricePerUnit: p.price ? sanitizeDecimalInput(String(p.price)) : f.pricePerUnit,
+      quantity: p.quantity ? sanitizeDecimalInput(String(p.quantity)) : f.quantity,
+      unit: p.unit && UNIT_OPTIONS.some((u) => u.value === p.unit) ? p.unit : f.unit,
+      reportingAs: p.reportingAs || f.reportingAs,
+    }));
+  }, [assistantPrefill, cropItems]);
+
   // const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [photo, setPhoto] = useState<PhotoState | null>(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);

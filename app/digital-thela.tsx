@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation, useFocusEffect } from "@react-navigation/native";
+import { useNavigation, useFocusEffect, useRoute } from "@react-navigation/native";
 import { Picker } from "@react-native-picker/picker";
 
 import { produceService } from "@/services";
@@ -284,6 +284,13 @@ const DigitalThela: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<Category>("all");
+
+  // The MandiGo Assistant can open this screen on a tab ("open fodder market").
+  const route = useRoute<any>();
+  const assistantCategory = route.params?.assistantCategory as Category | undefined;
+  useEffect(() => {
+    if (assistantCategory) setCategory(assistantCategory);
+  }, [assistantCategory]);
   const { commodities: commodityTypes } = useCommodities() as {
     commodities: Array<{ value: string; type?: string }>;
   };

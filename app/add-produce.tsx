@@ -20,7 +20,7 @@ import { TextInput } from "react-native-paper";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import WebView from "react-native-webview";
 
 import { useGlobal } from "@/context/global-provider";
@@ -391,6 +391,27 @@ const AddProduce: React.FC = () => {
     tehsil: "",
     description: "",
   });
+
+  // Filled in by the MandiGo Assistant ("sell 50 kg tomato at 30").
+  const route = useRoute<any>();
+  const assistantPrefill = route.params?.assistantPrefill as
+    | { commodity?: string | null; price?: string; quantity?: string; unit?: string | null; stamp?: number }
+    | undefined;
+  const appliedPrefillRef = useRef<number | null>(null);
+  useEffect(() => {
+    const p = assistantPrefill;
+    if (!p || !p.stamp || appliedPrefillRef.current === p.stamp) return;
+    appliedPrefillRef.current = p.stamp;
+    const known = COMMODITIES.find((c) => c.toLowerCase() === String(p.commodity || "").toLowerCase());
+    setFormData((f) => ({
+      ...f,
+      sale_commodity: known ? known.toLowerCase() : p.commodity ? "other" : f.sale_commodity,
+      new_commodity: !known && p.commodity ? p.commodity : f.new_commodity,
+      quantity_for_sale: p.quantity ? sanitizeDecimalInput(String(p.quantity)) : f.quantity_for_sale,
+      cost: p.price ? sanitizeDecimalInput(String(p.price)) : f.cost,
+      unit: p.unit && CROP_UNITS.some((u) => u.id === p.unit) ? p.unit : f.unit,
+    }));
+  }, [assistantPrefill]);
 
   // const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [photo, setPhoto] = useState<PhotoState | null>(null);

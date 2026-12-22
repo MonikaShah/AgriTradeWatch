@@ -21,6 +21,9 @@ import AddProduceScreen from '../app/add-produce';
 import FarmerProfileScreen from '../app/farmer-profile';
 import AddFodderScreen from '../app/add-fodder';
 import FodderCartScreen from '../app/fodder-cart';
+import AssistantScreen from '../app/assistant';
+import { assistantText } from '@/locales/assistant';
+import { useLanguage } from '@/context/language-provider';
 import LoginScreen from '../app/(auth)/login';
 import SignupScreen from '../app/(auth)/signup';
 import ForgotPasswordScreen from '../app/(auth)/forgot-password';
@@ -138,6 +141,7 @@ function TabNavigator() {
 export default function AppNavigator() {
     const { isLogged } = useGlobal();
     const { t } = useTranslation();
+    const { language } = useLanguage();
 
     return (
         <NavigationContainer>
@@ -215,6 +219,20 @@ export default function AppNavigator() {
                             component={FodderCartScreen}
                             options={{
                                 title: t.fodder.cartHeader,
+                                headerStyle: {
+                                    backgroundColor: '#2E7D32',
+                                },
+                                headerTintColor: '#fff',
+                                headerTitleStyle: {
+                                    fontWeight: 'bold',
+                                },
+                            }}
+                        />
+                        <Stack.Screen
+                            name="assistant"
+                            component={AssistantScreen}
+                            options={{
+                                title: (assistantText[language] || assistantText.en).title,
                                 headerStyle: {
                                     backgroundColor: '#2E7D32',
                                 },

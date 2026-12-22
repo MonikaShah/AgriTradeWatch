@@ -17,6 +17,7 @@ import { useOrientation } from "@/utils/orientationUtils";
 import { createHomeStyles } from "@/utils/responsiveStyles";
 // import NetInfo from "@react-native-community/netinfo";
 import { useTranslation } from "@/hooks/useTranslation";
+import AssistantFab from "@/components/assistant/AssistantFab";
 
 // ---------- Types ----------
 
@@ -299,7 +300,7 @@ const Home: React.FC = React.memo(() => {
       >
         <ScrollView
           style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: 170 }]}
           showsVerticalScrollIndicator={false}
           testID="home-scroll-view"
         >
@@ -380,6 +381,8 @@ const Home: React.FC = React.memo(() => {
             </TouchableOpacity>
           </View>
         </ScrollView>
+        {/* MandiGo Assistant: ask prices, open screens, fill forms */}
+        <AssistantFab />
       </LinearGradient>
     </SafeAreaView>
   );
