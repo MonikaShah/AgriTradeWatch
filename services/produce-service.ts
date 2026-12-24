@@ -3,6 +3,39 @@ import axios from 'axios';
 import { getStoredToken } from './api-pro';
 import { ProducePayload, APIResponse } from '@/types/api';
 
+// The server stores coordinates with at most 7 decimals (10 digits in total) and
+// answers 400 to longer values. Phone GPS gives ~14 decimals, so send 6 (~0.1 m).
+const formatCoordinate = (value?: number | null): string =>
+  typeof value === 'number' && Number.isFinite(value) ? value.toFixed(6) : '';
+
+// Turn a Django error response into text the user can act on, for example
+// {"latitude": ["Too many digits."]} -> "latitude: Too many digits."
+const describeServerError = (data: any): string | null => {
+  if (!data || typeof data !== 'object') return null;
+  const toText = (value: any): string => {
+    if (Array.isArray(value)) return value.map(toText).filter(Boolean).join(' ');
+    if (value && typeof value === 'object') {
+      return value.message
+        ? toText(value.message)
+        : Object.values(value).map(toText).filter(Boolean).join(' ');
+    }
+    return typeof value === 'string' ? value : '';
+  };
+
+  const fields = data.errors && typeof data.errors === 'object' ? data.errors : data;
+  const lines = Object.entries(fields)
+    .map(([field, value]) => {
+      const text = toText(value);
+      if (!text || ['status', 'success', 'code'].includes(field)) return '';
+      return ['message', 'error', 'detail', 'errors', 'non_field_errors', '__all__'].includes(field) ||
+        /^\d+$/.test(field)
+        ? text
+        : `${field}: ${text}`;
+    })
+    .filter(Boolean);
+  return lines.length ? lines.join('\n') : null;
+};
+
 /**
  * Service for digital thela (produce) management
  */
@@ -122,8 +155,8 @@ export class ProduceService {
       formData.append('quantity_for_sale', produceData.quantity_for_sale?.toString() || '');
       formData.append('cost', produceData.cost?.toString() || '');
       formData.append('unit', produceData.unit || '');
-      formData.append('latitude', produceData.latitude?.toString() || '');
-      formData.append('longitude', produceData.longitude?.toString() || '');
+      formData.append('latitude', formatCoordinate(produceData.latitude));
+      formData.append('longitude', formatCoordinate(produceData.longitude));
       formData.append('location_confirmed', (produceData as any).location_confirmed ? 'true' : 'false');
 
       // Add optional description field
@@ -220,7 +253,7 @@ export class ProduceService {
 
       return {
         success: false,
-        error: error.response?.data?.message || error.message || 'Failed to submit produce details',
+        error: describeServerError(error.response?.data) || (error.response?.data ? JSON.stringify(error.response.data).slice(0, 300) : '') || error.message || 'Failed to submit produce details',
       };
     }
   }
